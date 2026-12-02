@@ -32,7 +32,6 @@ use PHPUnit\Framework\Attributes\Group;
 defined('MOODLE_INTERNAL') || die();
 
 require_once(__DIR__ . '/fixtures/testable_plugin_allowlist.php');
-require_once(__DIR__ . '/fixtures/factor_aware_plugin_allowlist.php');
 
 /**
  * Plugin states per type (real filters, repositories, log stores and authentication plugins) and protections.
@@ -207,13 +206,13 @@ final class plugin_allowlist_states_db_test extends advanced_testcase {
 
     /**
      * A denylist naming every enabled factor disables all but the last one while multi-factor authentication is
-     * on, and all of them when it is off (the control).
+     * on, and all of them when it is off (the control); the real class reads the factors' own state.
      */
     public function test_last_mfa_factor_is_protected(): void {
         $this->enable_only_factors(['email', 'totp']);
         set_config(plugin_allowlist::DENYLIST_CONFIG_NAME, "factor_email\nfactor_totp", 'tool_configascode');
 
-        $summary = factor_aware_plugin_allowlist::enforce();
+        $summary = plugin_allowlist::enforce();
 
         $this->assertCount(1, $this->enabled_factors());
         $this->assertSame(1, $summary['protected']);
@@ -222,11 +221,37 @@ final class plugin_allowlist_states_db_test extends advanced_testcase {
         $this->enable_only_factors(['email', 'totp']);
         set_config('enabled', 0, 'tool_mfa');
 
-        $summary = factor_aware_plugin_allowlist::enforce();
+        $summary = plugin_allowlist::enforce();
 
         $this->assertSame([], $this->enabled_factors());
         $this->assertSame(0, $summary['protected']);
         $this->assertSame(2, $summary['disabled']);
+    }
+
+    /**
+     * The log line of a kept factor says the weight check is site-wide and counts conditional factors in full; a
+     * kept plugin that is not a factor carries no such note.
+     */
+    public function test_kept_factor_log_states_what_the_check_cannot_know(): void {
+        $this->enable_only_factors(['email', 'totp']);
+        set_config(plugin_allowlist::DENYLIST_CONFIG_NAME, "factor_email\nfactor_totp\nauth_manual", 'tool_configascode');
+        $messages = [];
+        plugin_allowlist::set_logger(function (string $message) use (&$messages): void {
+            $messages[] = $message;
+        });
+        try {
+            plugin_allowlist::enforce();
+        } finally {
+            plugin_allowlist::set_logger(null);
+        }
+
+        $factor = array_values(array_filter($messages, fn($m) => str_starts_with($m, "Not disabling protected plugin 'factor_")));
+        $this->assertCount(1, $factor);
+        $this->assertStringContainsString('site-wide', $factor[0]);
+        $this->assertStringContainsString('conditional factors at full weight', $factor[0]);
+        $manual = array_values(array_filter($messages, fn($m) => str_contains($m, "'auth_manual'")));
+        $this->assertCount(1, $manual);
+        $this->assertStringNotContainsString('site-wide', $manual[0]);
     }
 
     /**
@@ -236,13 +261,164 @@ final class plugin_allowlist_states_db_test extends advanced_testcase {
         $this->enable_only_factors(['email']);
         set_config(plugin_allowlist::ALLOWLIST_CONFIG_NAME, 'factor_totp', 'tool_configascode');
 
-        $first = factor_aware_plugin_allowlist::enforce();
+        $first = plugin_allowlist::enforce();
 
         $this->assertContains('email', $this->enabled_factors());
         $this->assertSame(1, $first['protected']);
 
-        factor_aware_plugin_allowlist::enforce();
+        plugin_allowlist::enforce();
 
         $this->assertSame(['totp'], $this->enabled_factors());
+    }
+
+    /**
+     * A denied factor is disabled by the real class, which reads the factor's own enabled setting: core's
+     * per-plugin state reads every factor as disabled (the convenient fact), so before it nothing changed.
+     */
+    public function test_denied_factor_is_disabled_by_the_real_class(): void {
+        $this->enable_only_factors(['nosetup', 'email']);
+        set_config('enabled', 0, 'tool_mfa');
+        $factor = core_plugin_manager::resolve_plugininfo_class('factor');
+        $this->assertSame(0, (int)$factor::get_enabled_plugin('nosetup'), 'Core reads an enabled factor as disabled.');
+        set_config(plugin_allowlist::DENYLIST_CONFIG_NAME, 'factor_nosetup', 'tool_configascode');
+
+        $summary = plugin_allowlist::enforce();
+
+        $this->assertSame(['email'], $this->enabled_factors());
+        $this->assertSame(1, $summary['disabled']);
+    }
+
+    /**
+     * A wildcard for factors is an invalid entry and enables nothing (nosetup and grace let users through).
+     */
+    public function test_factor_wildcard_is_refused(): void {
+        $this->enable_only_factors(['email']);
+        set_config(plugin_allowlist::ALLOWLIST_CONFIG_NAME, 'factor_*', 'tool_configascode');
+
+        $summary = plugin_allowlist::enforce();
+
+        $this->assertSame(['email'], $this->enabled_factors());
+        $this->assertSame(1, $summary['invalid']);
+        $this->assertSame(0, $summary['enabled']);
+
+        set_config(plugin_allowlist::ALLOWLIST_CONFIG_NAME, "factor_email\nfactor_totp", 'tool_configascode');
+        plugin_allowlist::enforce();
+        $this->assertEqualsCanonicalizing(['email', 'totp'], $this->enabled_factors());
+    }
+
+    /**
+     * A factor is not disabled when the factors left would weigh less than a login needs: factor_admin does not
+     * count (an administrator never gets its weight), nor does the weight the factor gives; enough weight left
+     * lets the same factor go.
+     */
+    public function test_mfa_factor_is_kept_when_too_little_weight_would_remain(): void {
+        $this->enable_only_factors(['email', 'admin']);
+        set_config('weight', 100, 'factor_admin');
+        set_config(plugin_allowlist::DENYLIST_CONFIG_NAME, 'factor_email', 'tool_configascode');
+
+        $summary = plugin_allowlist::enforce();
+
+        $this->assertContains('email', $this->enabled_factors());
+        $this->assertSame(1, $summary['protected']);
+
+        $this->enable_only_factors(['email', 'admin', 'totp']);
+        set_config('weight', 50, 'factor_totp');
+        $summary = plugin_allowlist::enforce();
+        $this->assertContains('email', $this->enabled_factors(), 'A factor of weight 50 is not enough.');
+        $this->assertSame(1, $summary['protected']);
+
+        set_config('weight', 100, 'factor_totp');
+        $summary = plugin_allowlist::enforce();
+        $this->assertNotContains('email', $this->enabled_factors());
+        $this->assertSame(1, $summary['disabled']);
+    }
+
+    /**
+     * A suspended administrator's authentication plugin is not protected, so auth_none can be denied; while that
+     * administrator is active it is protected.
+     */
+    public function test_suspended_administrator_does_not_protect_their_auth_plugin(): void {
+        global $CFG, $DB;
+
+        $user = $this->getDataGenerator()->create_user(['auth' => 'none']);
+        set_config('siteadmins', $CFG->siteadmins . ',' . $user->id);
+        set_config('auth', 'none');
+        set_config(plugin_allowlist::DENYLIST_CONFIG_NAME, 'auth_none', 'tool_configascode');
+
+        $summary = plugin_allowlist::enforce();
+
+        $this->assertSame('none', get_config('core', 'auth'), 'An active administrator keeps auth_none.');
+        $this->assertSame(1, $summary['protected']);
+
+        $DB->set_field('user', 'suspended', 1, ['id' => $user->id]);
+        $summary = plugin_allowlist::enforce();
+
+        $this->assertSame('', (string)get_config('core', 'auth'));
+        $this->assertSame(0, $summary['protected']);
+        $this->assertSame(1, $summary['disabled']);
+    }
+
+    /**
+     * One byte that is not UTF-8 makes one invalid entry; the rest of the list still applies (M3). Such a byte comes
+     * from a policy file (the database refuses it), so the list is forced, as a Latin-1 policy would force it.
+     */
+    public function test_a_stray_byte_does_not_empty_the_list(): void {
+        global $CFG;
+        $mod = core_plugin_manager::resolve_plugininfo_class('mod');
+        $mod::enable_plugin('forum', 1);
+        $forcedbefore = $CFG->forced_plugin_settings ?? null;
+        $CFG->forced_plugin_settings['tool_configascode'][plugin_allowlist::DENYLIST_CONFIG_NAME] = "mod_forum\n\xff";
+
+        try {
+            $summary = plugin_allowlist::enforce();
+        } finally {
+            $CFG->forced_plugin_settings = $forcedbefore ?? [];
+        }
+
+        $this->assertSame(0, $mod::get_enabled_plugin('forum'));
+        $this->assertSame(1, $summary['invaliddeny']);
+        $this->assertSame(1, $summary['disabled']);
+    }
+
+    /**
+     * A denied plugin of a type that cannot be disabled is logged and counted as a skipped type (B3.4).
+     */
+    public function test_denylist_type_that_cannot_be_disabled_is_counted(): void {
+        $messages = [];
+        testable_plugin_allowlist::set_logger(function (string $message) use (&$messages): void {
+            $messages[] = $message;
+        });
+        testable_plugin_allowlist::$support = ['local' => false];
+        set_config(plugin_allowlist::DENYLIST_CONFIG_NAME, 'local_other', 'tool_configascode');
+
+        try {
+            $summary = testable_plugin_allowlist::enforce();
+        } finally {
+            testable_plugin_allowlist::set_logger(null);
+        }
+
+        $this->assertSame(1, $summary['skippedtypes']);
+        $this->assertContains("Skipping denied plugins of type 'local' because it does not support disabling.", $messages);
+    }
+
+    /**
+     * A denied plugin of a type the allowlist names is handled once: protected once, not again by the denylist pass.
+     */
+    public function test_denied_plugin_of_an_allowlisted_type_is_counted_once(): void {
+        testable_plugin_allowlist::$support = ['tool' => true];
+        testable_plugin_allowlist::$plugins = [
+            'configascode' => new testable_plugin_allowlist_plugin('/admin/tool/configascode'),
+            'other' => new testable_plugin_allowlist_plugin('/admin/tool/other'),
+        ];
+        testable_plugin_allowlist::$states = ['configascode' => 1, 'other' => 0];
+        set_config(plugin_allowlist::ALLOWLIST_CONFIG_NAME, 'tool_other', 'tool_configascode');
+        set_config(plugin_allowlist::DENYLIST_CONFIG_NAME, "tool_configascode\ntool_missing", 'tool_configascode');
+
+        $summary = testable_plugin_allowlist::enforce();
+
+        $this->assertSame(1, testable_plugin_allowlist::$states['configascode']);
+        $this->assertSame(1, testable_plugin_allowlist::$states['other']);
+        $this->assertSame(1, $summary['protected']);
+        $this->assertSame(1, $summary['unknownplugins'], 'A denied name that is not installed is still reported.');
     }
 }

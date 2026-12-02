@@ -31,6 +31,7 @@ use PHPUnit\Framework\Attributes\Group;
 defined('MOODLE_INTERNAL') || die();
 
 require_once(__DIR__ . '/fixtures/testable_presetshelper_unsafe.php');
+require_once(__DIR__ . '/fixtures/testable_presetshelper_tree.php');
 
 /**
  * Refusal tests of the preset converter, each beside a control that converts.
@@ -381,5 +382,222 @@ final class preset_policy_safety_test extends basic_testcase {
         $this->assertTrue($result['success']);
         $this->assertCount(1, $result['warnings']);
         $this->assertStringContainsString('web server user can read ' . $target, $result['warnings'][0]);
+    }
+
+    /**
+     * The tool_configascode section of a preset is refused whole: its lists and task switches would otherwise be
+     * forced from an untrusted file; another plugin's section is converted.
+     */
+    public function test_own_section_is_refused(): void {
+        $path = $this->preset('<TOOL_CONFIGASCODE><SETTINGS><pluginallowlist>auth_none</pluginallowlist>'
+            . '<sync_policy_task_enabled>0</sync_policy_task_enabled></SETTINGS></TOOL_CONFIGASCODE>'
+            . '<MOD_LESSON><SETTINGS><maxanswers>2</maxanswers></SETTINGS></MOD_LESSON>');
+        $helper = new presetshelper($path);
+
+        $policy = $helper->get_policy_content();
+
+        $this->assertStringNotContainsString('tool_configascode', substr($policy, strpos($policy, 'phpcs:disable')));
+        $this->assertStringNotContainsString('auth_none', $policy);
+        $this->assertStringContainsString("\$CFG->forced_plugin_settings['mod_lesson']['maxanswers'] = 2;", $policy);
+        $this->assertSame(
+            ["Skipped plugin 'tool_configascode': set its lists and tasks by hand in the policy."],
+            $helper->get_messages()
+        );
+    }
+
+    /**
+     * Settings that name a program or a file are refused by name when the admin tree does not list them: core's
+     * pathto*, aspellpath and geoip2file, and the plugin names of clamav, unoconv, tex, algebra and flatfile.
+     */
+    public function test_path_settings_outside_the_tree_are_refused_by_name(): void {
+        $path = $this->preset('<NONE><SETTINGS><pathtophp>/bin/sh</pathtophp><aspellpath>/bin/sh</aspellpath>'
+            . '<geoip2file>/etc/passwd</geoip2file><pathtosassc>/bin/sh</pathtosassc><enablebadges>1</enablebadges>'
+            . '</SETTINGS></NONE>'
+            . '<ANTIVIRUS_CLAMAV><SETTINGS><pathtoclam>/bin/sh</pathtoclam></SETTINGS></ANTIVIRUS_CLAMAV>'
+            . '<FILEFORMAT_X><SETTINGS><pathtounoconv>/bin/sh</pathtounoconv></SETTINGS></FILEFORMAT_X>'
+            . '<FILTER_TEX><SETTINGS><pathlatex>/bin/sh</pathlatex><density>120</density></SETTINGS></FILTER_TEX>'
+            . '<FILTER_ALGEBRA><SETTINGS><pathconvert>/bin/sh</pathconvert></SETTINGS></FILTER_ALGEBRA>'
+            . '<ENROL_FLATFILE><SETTINGS><location>/etc/passwd</location></SETTINGS></ENROL_FLATFILE>');
+        $helper = new testable_presetshelper_tree($path);
+        $helper->settingclassesoverride = [];
+
+        $policy = $helper->get_policy_content();
+
+        $this->assertStringNotContainsString('/bin/sh', $policy);
+        $this->assertStringNotContainsString('/etc/passwd', $policy);
+        $this->assertStringContainsString('$CFG->enablebadges = 1;', $policy);
+        $this->assertStringContainsString("\$CFG->forced_plugin_settings['filter_tex']['density'] = 120;", $policy);
+        $this->assertCount(9, $helper->get_messages());
+        $this->assertStringContainsString('names a file or program on the server', $helper->get_messages()[0]);
+    }
+
+    /**
+     * The admin tree's file class makes a setting a path setting whatever its name; a text setting with an ordinary
+     * name is kept.
+     */
+    public function test_admin_tree_decides_for_the_settings_it_lists(): void {
+        $path = $this->preset('<NONE><SETTINGS><somefile>/etc/passwd</somefile><sometext>x</sometext>'
+            . '</SETTINGS></NONE>');
+        $helper = new testable_presetshelper_tree($path);
+        $helper->settingclassesoverride = [
+            'none/somefile' => \admin_setting_configexecutable::class,
+            'none/sometext' => \admin_setting_configtext::class,
+        ];
+
+        $policy = $helper->get_policy_content();
+
+        $this->assertStringNotContainsString('/etc/passwd', $policy);
+        $this->assertStringContainsString("\$CFG->sometext = 'x';", $policy);
+    }
+
+    /**
+     * A path-like name is refused although the admin tree lists the setting with a text class (the clamav socket
+     * and the solr TLS files are configtext); the settings beside them, listed the same way, convert.
+     */
+    public function test_path_like_names_are_refused_though_the_tree_lists_them_as_text(): void {
+        $path = $this->preset('<NONE><SETTINGS><pathtonothing>/bin/sh</pathtonothing><enablebadges>1</enablebadges>'
+            . '</SETTINGS></NONE>'
+            . '<ANTIVIRUS_CLAMAV><SETTINGS><pathtounixsocket>/var/run/x.sock</pathtounixsocket></SETTINGS></ANTIVIRUS_CLAMAV>'
+            . '<SEARCH_SOLR><SETTINGS><ssl_cert>/etc/c</ssl_cert><ssl_key>/etc/k</ssl_key><ssl_cainfo>/etc/ca</ssl_cainfo>'
+            . '<ssl_capath>/etc/cap</ssl_capath><alternatessl_capath>/etc/acap</alternatessl_capath>'
+            . '<alternatessl_cert>/etc/ac</alternatessl_cert><server_timeout>30</server_timeout></SETTINGS></SEARCH_SOLR>');
+        $helper = new testable_presetshelper_tree($path);
+        $helper->settingclassesoverride = [
+            'none/pathtonothing' => \admin_setting_configtext::class,
+            'antivirus_clamav/pathtounixsocket' => \admin_setting_configtext::class,
+            'search_solr/ssl_cert' => \admin_setting_configtext::class,
+            'search_solr/ssl_key' => \admin_setting_configtext::class,
+            'search_solr/ssl_cainfo' => \admin_setting_configtext::class,
+            'search_solr/ssl_capath' => \admin_setting_configtext::class,
+            'search_solr/alternatessl_capath' => \admin_setting_configtext::class,
+            'search_solr/alternatessl_cert' => \admin_setting_configtext::class,
+            'search_solr/server_timeout' => \admin_setting_configtext::class,
+        ];
+
+        $policy = $helper->get_policy_content();
+
+        foreach (['/bin/sh', '/var/run', '/etc/'] as $text) {
+            $this->assertStringNotContainsString($text, $policy);
+        }
+        $this->assertStringContainsString('$CFG->enablebadges = 1;', $policy);
+        $this->assertStringContainsString("['search_solr']['server_timeout'] = 30;", $policy);
+        $this->assertCount(8, array_filter($helper->get_messages(), fn($m) => str_contains($m, 'names a file or program')));
+    }
+
+    /**
+     * Secrets never reach a generated policy: the names in core's sensiblesettings list and the narrow secret
+     * names; settings whose names only mention passwords (passwordpolicy, minpasswordlength) are kept.
+     */
+    public function test_secrets_are_skipped(): void {
+        $path = $this->preset('<NONE><SETTINGS><smtppass>hunter2</smtppass><smtpuser>u</smtpuser>'
+            . '<recaptchaprivatekey>k</recaptchaprivatekey><passwordpolicy>1</passwordpolicy>'
+            . '<minpasswordlength>8</minpasswordlength></SETTINGS></NONE>'
+            . '<AUTH_LDAP><SETTINGS><bind_pw>hunter2</bind_pw></SETTINGS></AUTH_LDAP>'
+            . '<LOCAL_X><SETTINGS><api_secret>s</api_secret><webhook_token>t</webhook_token>'
+            . '<accesspassword>p</accesspassword><signing_salt>s</signing_salt></SETTINGS></LOCAL_X>');
+        $helper = new presetshelper($path);
+
+        $policy = $helper->get_policy_content();
+
+        $secrets = ['hunter2', 'smtpuser', 'recaptchaprivatekey', 'api_secret', 'webhook_token', 'accesspassword', 'signing_salt'];
+        foreach ($secrets as $text) {
+            $this->assertStringNotContainsString($text, substr($policy, strpos($policy, 'phpcs:disable')), $text);
+        }
+        $this->assertStringContainsString('$CFG->passwordpolicy = 1;', $policy);
+        $this->assertStringContainsString('$CFG->minpasswordlength = 8;', $policy);
+        $this->assertCount(8, array_filter($helper->get_messages(), fn($m) => str_contains($m, 'it holds a secret')));
+    }
+
+    /**
+     * Settings that put markup on every page or steer outbound requests are converted with a message to review them.
+     */
+    public function test_risky_core_settings_are_listed_for_review(): void {
+        $path = $this->preset('<NONE><SETTINGS><additionalhtmlhead>&lt;script&gt;</additionalhtmlhead>'
+            . '<curlsecurityblockedhosts></curlsecurityblockedhosts><proxyhost>p</proxyhost>'
+            . '<getremoteaddrconf>0</getremoteaddrconf><enabletrusttext>1</enabletrusttext>'
+            . '<allowobjectembed>1</allowobjectembed><enablebadges>1</enablebadges></SETTINGS></NONE>');
+        $helper = new presetshelper($path);
+
+        $policy = $helper->get_policy_content();
+
+        $this->assertStringContainsString("\$CFG->additionalhtmlhead = '<script>';", $policy);
+        $this->assertCount(6, $helper->get_messages());
+        $this->assertSame(
+            "Review setting 'none/additionalhtmlhead' before deploying the policy: it puts markup on every page or steers "
+                . "outbound requests or client addresses.",
+            $helper->get_messages()[0]
+        );
+    }
+
+    /**
+     * Plugin settings that steer an outbound or logging destination convert with a message to review them: the
+     * log store's database settings and names ending in host, url, server, endpoint or socket; the settings beside
+     * them, and the log store's password (a secret), do not.
+     */
+    public function test_outbound_plugin_settings_are_listed_for_review(): void {
+        $path = $this->preset('<LOGSTORE_DATABASE><SETTINGS><dbhost>h</dbhost><dbsocket>s</dbsocket><dbname>n</dbname>'
+            . '<dbtable>t</dbtable><dbdriver>d</dbdriver><dbuser>u</dbuser><dbpass>hunter2</dbpass></SETTINGS></LOGSTORE_DATABASE>'
+            . '<LOCAL_X><SETTINGS><apiurl>u</apiurl><mailserver>m</mailserver><endpoint>e</endpoint><unixsocket>k</unixsocket>'
+            . '<webhost>w</webhost><timeout>30</timeout></SETTINGS></LOCAL_X>');
+        $helper = new presetshelper($path);
+
+        $policy = $helper->get_policy_content();
+
+        $reviewed = array_filter($helper->get_messages(), fn($m) => str_starts_with($m, 'Review setting '));
+        $this->assertCount(11, $reviewed);
+        $this->assertContains(
+            "Review setting 'logstore_database/dbhost' before deploying the policy: it steers an outbound connection or a "
+                . "logging destination.",
+            $reviewed
+        );
+        $this->assertStringContainsString("['local_x']['timeout'] = 30;", $policy);
+        $this->assertStringNotContainsString('hunter2', $policy);
+        $this->assertCount(1, array_filter($helper->get_messages(), fn($m) => str_contains($m, 'it holds a secret')));
+    }
+
+    /**
+     * Element names reach the CLI without C1 or bidirectional controls, and text that is not UTF-8 keeps only
+     * printable ASCII.
+     */
+    public function test_clean_comment_text_removes_c1_and_bidi_controls(): void {
+        $this->assertSame(
+            'abcdefg',
+            testable_presetshelper_unsafe::expose_clean_comment_text("a\u{009B}b\u{202E}c\u{2066}d\u{200F}e\u{061C}f\x1Bg")
+        );
+        $this->assertSame('ab', testable_presetshelper_unsafe::expose_clean_comment_text("a\x9Bb"));
+        $this->assertSame('café', testable_presetshelper_unsafe::expose_clean_comment_text('café'));
+    }
+
+    /**
+     * An --env value that would silently become the default policy is refused; a valid one and 'default' are not.
+     */
+    public function test_environment_option_refuses_a_fallback(): void {
+        foreach (['', '  ', 'qa.eu', 'prod;x', 'common', 'default.a.b'] as $env) {
+            $this->assertNotNull(preset_converter::environment_option_error($env), $env);
+        }
+        foreach (['qa', 'PROD', 'default', 'dev.local'] as $env) {
+            $this->assertNull(preset_converter::environment_option_error($env), $env);
+        }
+    }
+
+    /**
+     * Replacing an executable, world-writable policy keeps its group and read bits only, and the reminder states
+     * the mode the file ended with.
+     */
+    public function test_converter_drops_execute_and_world_write_bits(): void {
+        $source = $this->preset('<NONE><SETTINGS><enablebadges>1</enablebadges></SETTINGS></NONE>');
+        $target = $this->tempdir . '/qa.php';
+        file_put_contents($target, 'old');
+        chmod($target, 0777);
+
+        $result = (new preset_converter($source, 'qa', $target, true))->convert();
+
+        $this->assertTrue($result['success']);
+        clearstatcache();
+        $this->assertSame(0664, fileperms($target) & 0777);
+        $this->assertStringContainsString('its mode is 0664, so every local user can read it.', end($result['warnings']));
+
+        $result = (new preset_converter($source, 'qa', $this->tempdir . '/new.php'))->convert();
+        $this->assertStringContainsString('its mode is 0640, readable by its owner and group only.', end($result['warnings']));
     }
 }

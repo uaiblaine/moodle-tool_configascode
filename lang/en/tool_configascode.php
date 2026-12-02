@@ -23,6 +23,9 @@
  * @license     https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
+$string['acceptrefused_expected'] = 'Nothing was changed: the expected environment \'{$a->expected}\' was compared with the environment this node resolved, \'{$a->current}\' (from ENV, or the default policy when ENV is not set), and they differ. Check the ENV value of this process (sudo drops it unless it is given on the command line: sudo -u www-data ENV=prod php ...).';
+$string['acceptrefused_noenv'] = 'Nothing was changed: ENV is not set for this process, so it applies the \'{$a}\' policy. sudo drops ENV unless it is given on the command line (sudo -u www-data ENV=prod php ...). If the \'{$a}\' policy is the one intended, run again with --expected-env={$a}.';
+$string['allowlistrefused'] = 'Allowlist enforcement skipped: this node forces the plugin lists in its policy, and the policy synchronisation would refuse it too, so no plugin was changed. {$a}';
 $string['checkconfigascode_check'] = 'Configuration as Code policy check';
 $string['checkconfigascode_currenthash'] = 'Current policy hash';
 $string['checkconfigascode_environment'] = 'Environment';
@@ -48,11 +51,12 @@ $string['cli_acceptenvironment_heading'] = 'Accept the environment of this node 
 $string['cli_acceptenvironment_help'] = 'Makes the environment of this node (its ENV value) the one the policy synchronisation follows, so the next run writes its policy.
 
 Options:
--h, --help    Print out this help
---run         Make the change; without it the script only shows both environments.
+-h, --help        Print out this help
+--run             Make the change; without it the script only shows both environments.
+--expected-env    The environment this node should apply. Required when ENV is not set (sudo drops it), and then it must be the one applied, for example --expected-env=default.
 
 Example:
-sudo -u www-data /usr/bin/php admin/tool/configascode/cli/acceptenvironment.php --run';
+sudo -u www-data ENV=prod /usr/bin/php admin/tool/configascode/cli/acceptenvironment.php --run';
 $string['cli_acceptenvironment_state'] = 'This node applies the \'{$a->current}\' policy. The database was last synchronised from \'{$a->stored}\'.';
 $string['cli_convertpresets_heading'] = 'Convert a site admin preset into a Configuration as Code policy file';
 $string['emptypresetfile'] = 'The preset XML file is empty: {$a}';
@@ -85,4 +89,5 @@ $string['syncrefused_corename'] = 'Policy sync refused to write the core setting
 $string['syncrefused_environment'] = 'Policy sync refused: this node applies the \'{$a->current}\' policy, but the database was last synchronised from \'{$a->stored}\'. Run admin/tool/configascode/cli/acceptenvironment.php --run on a node with the intended environment.';
 $string['syncrefused_fallback'] = 'Policy sync refused: the environment of this node has no policy file of its own, or the ENV value is invalid, so policy/default.php stood in for it.';
 $string['syncrefused_locked'] = 'Policy sync skipped: another process holds the policy synchronisation lock.';
+$string['syncrefused_secretvalue'] = 'Policy sync refused to write the setting \'{$a}\': its value looks like a private key or an address with a password.';
 $string['syncrefused_unaccepted'] = 'Policy sync refused: environment not accepted yet. Run admin/tool/configascode/cli/acceptenvironment.php --run on a node whose ENV names the intended environment.';

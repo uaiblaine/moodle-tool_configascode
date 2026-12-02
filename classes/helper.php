@@ -47,6 +47,7 @@ class helper {
         'forced_plugin_settings', 'httpswwwroot', 'libdir', 'localcachedir', 'localrequestdir', 'lock_factory',
         'pluginsdir', 'prefix', 'preventexecpath', 'registerauth', 'reverseproxy', 'root', 'routerconfigured',
         'siteadmins', 'siteidentifier', 'sslproxy', 'tempdir', 'themedir', 'umaskpermissions', 'wwwroot',
+        'xsendfile', 'xsendfilealiases', 'disableupdateautodeploy',
     ];
 
     /** Prefixes of $CFG keys config.php owns (database connection, replaced core classes, sessions, test sites). */
@@ -60,6 +61,19 @@ class helper {
      */
     public static function is_bootstrap_key(string $name): bool {
         return in_array(strtolower($name), self::BOOTSTRAP_KEYS, true);
+    }
+
+    /**
+     * Whether a core setting name belongs to config.php: one of {@see self::BOOTSTRAP_KEYS} or a name with one of
+     * {@see self::BOOTSTRAP_PREFIXES}.
+     *
+     * The one rule the preset converter, the policy synchronisation and its log of refused names share.
+     *
+     * @param string $name Setting name.
+     * @return bool
+     */
+    public static function is_bootstrap_name(string $name): bool {
+        return self::is_bootstrap_key($name) || self::has_bootstrap_prefix($name);
     }
 
     /**
@@ -128,7 +142,8 @@ class helper {
      * Maps an environment name to the name of its policy file.
      *
      * The name is trimmed and lower-cased. A name starting with a built-in prefix (prod, stage, dev, local,
-     * default) maps to that prefix, e.g. 'PROD001' to 'prod'; any other [a-z0-9_-] name is kept, e.g. 'qa'.
+     * default) maps to that prefix, e.g. 'PROD001' to 'prod'; any other [a-z0-9_-] name is kept, e.g. 'qa',
+     * except 'common', the policy every environment includes, which is not an environment and maps to 'default'.
      * A dotted name maps to its prefix only with a single dot, exactly a built-in prefix before it and a
      * non-empty safe suffix after it, e.g. 'dev.local' to 'dev'. Empty, unsafe and other dotted names map to 'default'.
      *
@@ -168,6 +183,11 @@ class helper {
             }
         }
 
+        // The shared policy is included by every environment's policy; on its own it is none of them.
+        if ($env === 'common') {
+            return 'default';
+        }
+
         return $env;
     }
 
@@ -188,7 +208,8 @@ class helper {
      * Returns the policy path for an environment, without checking that the file exists.
      *
      * Under PHPUnit and Behat it is always tests/fixtures/testingpolicy.php, whatever the environment, so a
-     * test run never applies a site's policy; tests that need other settings set them themselves.
+     * test run never applies a site's policy; tests that need other settings set them themselves. Behat is
+     * recognised before lib/setup.php as lib/setup.php recognises it ({@see self::is_behat_site()}).
      *
      * @param ?string $env Source environment name, or null to read the ENV environment variable.
      * @param ?bool $testing Whether testing mode is active, or null to detect it.
@@ -213,13 +234,67 @@ class helper {
     /**
      * Returns whether the application is running in a test environment.
      *
-     * @param ?bool $behat Whether Behat is running, or null to detect it.
+     * @param ?bool $behat Whether Behat is running, or null to detect it ({@see self::is_behat_site()}).
      * @param ?bool $phpunit Whether PHPUnit is running, or null to detect it.
      * @return bool
      */
     public static function is_testing(?bool $behat = null, ?bool $phpunit = null): bool {
-        $behat ??= defined('BEHAT_SITE_RUNNING');
+        $behat ??= self::is_behat_site();
         $phpunit ??= defined('PHPUNIT_TEST') && PHPUNIT_TEST;
         return $behat || $phpunit;
+    }
+
+    /**
+     * Whether this process serves core's Behat test site, also before lib/setup.php has decided it.
+     *
+     * config.php applies the policy before lib/setup.php defines BEHAT_SITE_RUNNING, so on a web request of a
+     * Behat run that constant is not there yet. This answers as lib/setup.php will: only on a server whose
+     * config.php names a Behat site, for Behat's own scripts (BEHAT_UTIL, BEHAT_TEST), a CLI script run with
+     * BEHAT_CLI, or a request whose host, port and path match $CFG->behat_wwwroot. Mirrors
+     * behat_is_test_site() and behat_is_requested_url() in lib/behat/lib.php, which cannot be loaded here
+     * (the first echoes, and lib/setup.php loads the file itself); keep in step.
+     *
+     * @param ?\stdClass $cfg The configuration object, or null for $CFG.
+     * @param ?array $server The request's server variables, or null for $_SERVER.
+     * @return bool
+     */
+    public static function is_behat_site(?\stdClass $cfg = null, ?array $server = null): bool {
+        if (defined('BEHAT_SITE_RUNNING') && BEHAT_SITE_RUNNING) {
+            return true;
+        }
+        $cfg ??= (isset($GLOBALS['CFG']) && is_object($GLOBALS['CFG'])) ? $GLOBALS['CFG'] : null;
+        if ($cfg === null || (empty($cfg->behat_wwwroot) && empty($cfg->behat_dataroot) && empty($cfg->behat_prefix))) {
+            return false;
+        }
+        if (defined('BEHAT_UTIL') || defined('BEHAT_TEST')) {
+            return true;
+        }
+        if (empty($cfg->behat_wwwroot)) {
+            return false;
+        }
+        if (defined('CLI_SCRIPT') && CLI_SCRIPT && getenv('BEHAT_CLI')) {
+            return true;
+        }
+        $server ??= $_SERVER;
+        return isset($server['REMOTE_ADDR']) && self::is_requested_url((string)$cfg->behat_wwwroot, $server);
+    }
+
+    /**
+     * Whether a request's host, port and script path fall under a site address, as behat_is_requested_url() decides.
+     *
+     * @param string $url The site address.
+     * @param array $server The request's server variables.
+     * @return bool
+     */
+    private static function is_requested_url(string $url, array $server): bool {
+        $parsed = parse_url($url . '/');
+        if (!is_array($parsed) || !isset($parsed['host'], $server['HTTP_HOST'], $server['SERVER_PORT'])) {
+            return false;
+        }
+        $port = $parsed['port'] ?? ((($parsed['scheme'] ?? '') === 'https') ? 443 : 80);
+        $path = rtrim($parsed['path'] ?? '', '/');
+        $host = explode(':', (string)$server['HTTP_HOST'])[0];
+        $matchespath = ($path === '') || str_starts_with((string)($server['SCRIPT_NAME'] ?? ''), $path);
+        return $parsed['host'] === $host && (string)$port === (string)$server['SERVER_PORT'] && $matchespath;
     }
 }

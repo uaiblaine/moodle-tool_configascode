@@ -43,21 +43,21 @@ require_once(__DIR__ . '/fixtures/recording_transaction.php');
 #[Group('tool_configascode')]
 final class policy_sync_db_test extends advanced_testcase {
     /** @var string Core config key for testing. */
-    private const CORE_KEY = 'phpunit_tool_configascode_dbvalue';
+    private const CORE_KEY = 'tool_configascode_test_dbvalue';
     /** @var string Core missing config key for testing. */
-    private const CORE_MISSING_KEY = 'phpunit_tool_configascode_missingcore';
+    private const CORE_MISSING_KEY = 'tool_configascode_test_missingcore';
     /** @var string Plugin name for testing. */
     private const PLUGIN = 'mod_forum';
     /** @var string Plugin config key for testing. */
-    private const PLUGIN_KEY = 'phpunit_tool_configascode_dbplugin';
+    private const PLUGIN_KEY = 'tool_configascode_test_dbplugin';
     /** @var string Plugin missing config key for testing. */
-    private const PLUGIN_MISSING_KEY = 'phpunit_tool_configascode_missingplugin';
+    private const PLUGIN_MISSING_KEY = 'tool_configascode_test_missingplugin';
     /** @var string Core JSON config key for testing. */
-    private const CORE_JSON_KEY = 'phpunit_tool_configascode_jsoncore';
+    private const CORE_JSON_KEY = 'tool_configascode_test_jsoncore';
     /** @var string Core null config key for testing. */
-    private const CORE_NULL_KEY = 'phpunit_tool_configascode_nullcore';
+    private const CORE_NULL_KEY = 'tool_configascode_test_nullcore';
     /** @var string Core object config key for testing. */
-    private const CORE_OBJECT_KEY = 'phpunit_tool_configascode_objectcore';
+    private const CORE_OBJECT_KEY = 'tool_configascode_test_objectcore';
     /** @var string Config time setting for testing. */
     private const CONFIG_TIME = 'configtime';
 
@@ -447,8 +447,8 @@ final class policy_sync_db_test extends advanced_testcase {
             $this->invoke_write_config_value(self::CORE_OBJECT_KEY, $objectvalue);
             $this->assertSame('{"foo":"bar"}', $DB->get_field('config', 'value', ['name' => self::CORE_OBJECT_KEY]));
 
-            $this->invoke_write_config_value('phpunit_tool_configascode_missingwrite', 'value');
-            $this->assertFalse($DB->record_exists('config', ['name' => 'phpunit_tool_configascode_missingwrite']));
+            $this->invoke_write_config_value('tool_configascode_test_missingwrite', 'value');
+            $this->assertFalse($DB->record_exists('config', ['name' => 'tool_configascode_test_missingwrite']));
         } finally {
             $this->restore_state($state);
         }

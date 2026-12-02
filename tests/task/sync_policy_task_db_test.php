@@ -42,7 +42,7 @@ require_once(__DIR__ . '/../fixtures/testable_policy_sync.php');
 #[Group('tool_configascode')]
 final class sync_policy_task_db_test extends advanced_testcase {
     /** A core setting the testing policy declares. */
-    private const KEY = 'phpunit_tool_configascode_taskvalue';
+    private const KEY = 'tool_configascode_test_taskvalue';
 
     /**
      * Records a policy that declares KEY = 'after', with the bootstrap present.

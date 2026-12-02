@@ -86,13 +86,12 @@ class configascode_check extends check {
     }
 
     /**
-     * Returns the stored policy sync hash from the database.
+     * Returns the stored policy sync hash from its row, not a value a policy forces for it.
      *
      * @return ?string
      */
     protected function get_stored_policy_hash(): ?string {
-        $storedhash = get_config('tool_configascode', 'confighash');
-        return is_string($storedhash) ? $storedhash : null;
+        return \tool_configascode\policy_sync::get_stored_hash();
     }
 
     /**
@@ -105,18 +104,12 @@ class configascode_check extends check {
     }
 
     /**
-     * Returns the stored policy sync time from the database.
+     * Returns the stored policy sync time from its row, not a value a policy forces for it.
      *
      * @return ?int
      */
     protected function get_stored_policy_time(): ?int {
-        $storedtime = get_config('tool_configascode', 'configtime');
-        if (!is_numeric($storedtime)) {
-            return null;
-        }
-
-        $storedtime = (int) $storedtime;
-        return ($storedtime > 0) ? $storedtime : null;
+        return \tool_configascode\policy_sync::get_stored_time();
     }
 
     /**
@@ -125,8 +118,9 @@ class configascode_check extends check {
      * Critical when config.php does not include applypolicy.php. Otherwise a warning under PHPUnit or Behat,
      * when the ENV value is invalid or its environment has no policy file (the synchronisation then writes
      * nothing), or on the default policy; an error when this node's environment is not the one the database
-     * was last synchronised from (the synchronisation is stopped until an administrator accepts it); a
-     * warning when the sync task is disabled; OK in any other case. A fallback is reported as
+     * was last synchronised from, or none was accepted (the synchronisation is stopped until an administrator
+     * accepts it); a warning when the sync task is disabled, unless the state is already critical or an error,
+     * which a disabled task never lowers; OK in any other case. A fallback is reported as
      * policy/default.php, the file {@see tool_configascode_apply_policy()} falls back to.
      *
      * @return result
@@ -168,8 +162,8 @@ class configascode_check extends check {
         } else if (!$envmatches) {
             $resultstatus = result::ERROR;
             $statussummary = get_string('policy:environmentmismatch', 'tool_configascode', (object)[
-                'current' => $env,
-                'stored' => $storedenv,
+                'current' => s($env),
+                'stored' => s($storedenv),
             ]);
         } else if ($env == 'default') {
             $resultstatus = result::WARNING;
@@ -179,7 +173,7 @@ class configascode_check extends check {
             $statussummary = get_string('policy:ok', 'tool_configascode', $env);
         }
 
-        if (!$synctaskenabled && $resultstatus !== result::CRITICAL) {
+        if (!$synctaskenabled && !in_array($resultstatus, [result::CRITICAL, result::ERROR], true)) {
             $resultstatus = result::WARNING;
             $statussummary = get_string('policy:synctaskdisabled', 'tool_configascode', $statussummary);
         }

@@ -24,8 +24,10 @@
  * @license     https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-// Coding standards ignored due to no config inclusion or moodle internal check.
+// Coding standards ignored: config.php includes this file before lib/setup.php.
 // phpcs:disable
+// Only config.php, through applypolicy.php, includes a policy; a direct request ends here.
+defined('TOOL_CONFIGASCODE_APPLYPOLICY_INCLUDED') || defined('MOODLE_INTERNAL') || die();
 
 // Add the settings shared by every policy below here.
 

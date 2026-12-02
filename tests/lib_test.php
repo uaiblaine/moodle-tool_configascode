@@ -230,4 +230,16 @@ final class lib_test extends basic_testcase {
         $this->assertSame($first, declared_policy::get_core_settings());
         $this->assertSame(1, declared_policy::get_ignored_count());
     }
+
+    /**
+     * The record says whether ENV was set: unset or empty is not (sudo drops ENV), any value is.
+     */
+    public function test_apply_policy_records_whether_env_was_set(): void {
+        foreach (['ENV' => false, 'ENV=' => false, 'ENV=  ' => false, 'ENV=prod' => true, 'ENV=default' => true] as $env => $set) {
+            declared_policy::reset();
+            putenv($env);
+            \tool_configascode_apply_policy(fn(): bool => true, true);
+            $this->assertSame($set, declared_policy::environment_was_set(), $env);
+        }
+    }
 }

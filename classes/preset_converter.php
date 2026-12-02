@@ -112,6 +112,26 @@ class preset_converter {
     }
 
     /**
+     * Why an --env value cannot name the policy to generate, or null when it can.
+     *
+     * An empty value, and one that only normalises to 'default' because it is malformed or unsafe ('qa.eu',
+     * 'prod;x', 'common'), would otherwise write policy/default.php without saying so.
+     *
+     * @param string $env The raw --env value.
+     * @return ?string The error to print, or null.
+     */
+    public static function environment_option_error(string $env): ?string {
+        if (trim($env) === '') {
+            return 'The --env option must not be empty.';
+        }
+        if (helper::is_fallback_environment($env)) {
+            return "The --env value '" . preg_replace('/[^\x20-\x7E]/', '?', $env) . "' is not a valid environment name, "
+                . "so it would replace policy/default.php. Use a name of letters, digits, '_' and '-', or 'default'.";
+        }
+        return null;
+    }
+
+    /**
      * Validate the conversion parameters.
      *
      * @return array Associative array with 'valid' (bool) and 'error' (string|null).
@@ -153,8 +173,8 @@ class preset_converter {
      * Execute the conversion.
      *
      * The policy is written to a temporary file beside the target, readable by owner and group only
-     * (the target's own group and mode when it exists), and renamed over the target, so a request never
-     * includes a half-written policy.
+     * (the target's own group and mode, without execute or world-write bits, when it exists), and renamed over
+     * the target, so a request never includes a half-written policy.
      *
      * @return array Associative array with 'success' (bool), 'message' (string), 'file' (string|null),
      *     'skipped' (string[], what the preset held that the policy does not) and 'warnings' (string[], what
@@ -211,8 +231,9 @@ class preset_converter {
      *
      * The temporary file is created under umask 0137, so it is never readable by others, even for an instant.
      * When the target exists its group and permission bits are copied onto the temporary file before the
-     * rename (the web server's group must keep reading the policy); otherwise the file is 0640. A failure of
-     * the copy does not stop the write: it is reported in the warnings.
+     * rename (the web server's group must keep reading the policy), masked with 0664: a policy is never
+     * executable or writable by every user; otherwise the file is 0640. A failure of the copy does not stop
+     * the write: it is reported in the warnings, as is the mode the file ended with.
      *
      * @param string $target Target path.
      * @param string $content File content.
@@ -241,7 +262,10 @@ class preset_converter {
         if (!is_readable($target)) {
             $warnings[] = "The process cannot read {$target} itself.";
         }
-        $warnings[] = "Check that the web server user can read {$target}: it is readable by its owner and group only.";
+        clearstatcache(true, $target);
+        $mode = fileperms($target) & 0777;
+        $warnings[] = "Check that the web server user can read {$target}: its mode is " . sprintf('%04o', $mode)
+            . (($mode & 0004) ? ', so every local user can read it.' : ', readable by its owner and group only.');
         return $warnings;
     }
 
@@ -261,7 +285,7 @@ class preset_converter {
         if (!static::change_group($temporary, $stat['gid'])) {
             $warnings[] = "The group of {$target} could not be kept.";
         }
-        if (!@chmod($temporary, $stat['mode'] & 0777)) {
+        if (!@chmod($temporary, $stat['mode'] & 0664)) {
             $warnings[] = "The permissions of {$target} could not be kept.";
         }
         return $warnings;

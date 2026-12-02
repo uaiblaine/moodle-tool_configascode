@@ -35,17 +35,23 @@ What an administrator needs to know before installing it:
 - **Command-line scripts:** `cli/convertpresets.php` turns a site admin preset into a policy file;
   `cli/acceptenvironment.php --run` makes the environment of the node it runs on the one the policy
   synchronisation follows (see [Several web nodes and environments](#several-web-nodes-and-environments)).
+  Run it with `ENV` on the command line (`sudo -u www-data ENV=prod php ...`): `sudo` drops `ENV`, and
+  without it the script refuses unless `--expected-env` names the environment the process applies.
 - **Personal data:** none is stored (null privacy provider). The policy synchronisation copies into
   the database only the settings the policy file itself declares (the ones its include added to or
   changed in `$CFG`), never a value `config.php` forces on its own, and never a setting whose name
   looks secret (`pass`, `pw`, `secret`, `token`, `salt`, `credential`, `private`, and any name holding
-  `key`, `hmac`, `dsn`, `bearer`, `jwt`, `cert`, `signing` or `encryption`): those stay forced from the files and are not written to `config`, `config_plugins` or
-  the configuration log. Password policy settings such as `passwordpolicy` match that pattern too, so
+  `key`, `hmac`, `dsn`, `bearer`, `jwt`, `cert`, `signing` or `encryption`, or the whole words `pem`,
+  `x509`, `pepper`, `seed`, `pat` or `pin`), nor a value shaped like a private key
+  (`-----BEGIN ... PRIVATE KEY-----`) or an address with a password (`https://user:password@host`): those
+  stay forced from the files and are not written to `config`, `config_plugins` or the configuration log. Password policy settings such as `passwordpolicy` match that pattern too, so
   they are forced but not copied. A copied setting whose name looks sensitive (`hash`, `licence`,
-  `signature`) is logged with both values masked. The synchronisation never writes the core settings
-  that decide who may log in or what code runs, or that `config.php` owns (`siteadmins`, `customscripts`,
-  `themedir`, `pluginsdir`, `auth`, `registerauth`, `alternateloginurl`, `allowedip`, `blockedip`,
-  `wwwroot`, `dataroot` and the like); it logs each one it refuses.
+  `signature`), or whose old value looks like one of those secrets, is logged with the value masked. The
+  synchronisation never writes the core settings that decide who may log in or what code runs, or that
+  `config.php` owns (`siteadmins`, `customscripts`, `themedir`, `pluginsdir`, `auth`, `registerauth`,
+  `alternateloginurl`, `allowedip`, `blockedip`, `xsendfile`, `xsendfilealiases`,
+  `disableupdateautodeploy`, `wwwroot`, `dataroot`, any `db*`, `session_*`, `alternative_*`,
+  `phpunit_*` or `behat_*` name and the like); it logs each one it refuses.
 - **Several web nodes:** the policy files are PHP files under the Moodle code directory
   (`dirroot`), so deploy them with the code to every node, and give every node the same `ENV` value
   and the same `config.php` include. The synchronisation records the environment it last wrote from
@@ -54,7 +60,21 @@ What an administrator needs to know before installing it:
   fresh install, and every existing site after upgrading to this fork, writes nothing until
   `php admin/tool/configascode/cli/acceptenvironment.php --run` has run once on a node whose `ENV`
   names the intended environment (the status check shows an error until then). `prod` and `prod.eu`
-  both normalise to `prod`, so they share one stored environment and one policy file.
+  both normalise to `prod`, so they share one stored environment and one policy file. A node whose
+  policy forces `pluginallowlist` or `plugindenylist` changes no plugin either until its environment is
+  the accepted one.
+- **Direct requests:** `applypolicy.php` and the policy files sit under the web root. A direct request
+  to `applypolicy.php` gets a 403 and a policy file ends before its first statement, but a web server
+  rule can refuse them before PHP runs, and also hides which policy files exist, for example for nginx
+  `location ~ ^/admin/tool/configascode/(applypolicy\.php|policy/|tests/) { return 404; }` or for Apache
+  `RedirectMatch 404 ^/admin/tool/configascode/(applypolicy\.php|policy/|tests/)`.
+  A policy file you wrote by hand must start with the guard line, or with `require_once(__DIR__ . '/common.php');`
+  (which carries it), or it is served as a script on a direct request:
+
+  ```php
+  <?php
+  defined('TOOL_CONFIGASCODE_APPLYPOLICY_INCLUDED') || defined('MOODLE_INTERNAL') || die();
+  ```
 
 ## Why use this?
 
@@ -109,6 +129,9 @@ Install the plugin in the normal Moodle way.
 ### Enable the policy loader
 Update `config.php` so the policy is loaded before Moodle setup runs. Add the relevant include before `require_once(__DIR__ . '/lib/setup.php'); // Do not edit`.
 
+Place it after any `$CFG->behat_*` lines: a Behat request is recognised before `lib/setup.php` from
+`$CFG->behat_wwwroot`, so the Behat site gets the testing policy, not the environment's.
+
 ```php
 // Include the tool_configascode plugin policy code.
 // Add a file_exists guardrail in case plugin is removed.
@@ -150,7 +173,7 @@ You can create additional policy files if you need more environment names, such 
 
 For example, if you want a QA environment, copy `policy/prod.php` to `policy/qa.php` and adjust the settings for that environment.
 
-Unlike the built-in environment names, custom policy files do not get prefix matching. Their file name must exactly match the trimmed, lowercase value of `ENV`, and may contain only ASCII letters, digits, underscores, and hyphens.
+Unlike the built-in environment names, custom policy files do not get prefix matching. Their file name must exactly match the trimmed, lowercase value of `ENV`, and may contain only ASCII letters, digits, underscores, and hyphens. A custom name that starts with a built-in name collapses to it: `prod-sandbox`, `prod_test` and `prod-dr` all load `policy/prod.php` and count as the `prod` environment, so name a sandbox `sandbox-prod`, not `prod-sandbox`. `common` is not an environment: `ENV=common` applies `default.php` as a fallback, so the synchronisation writes nothing.
 
 So if `ENV` is set to `QA`, Moodle will load `policy/qa.php`. If `ENV` is set to `QA01` or `qa-test`, it will not match `qa.php` unless you create a matching file such as `qa01.php`.
 
@@ -169,7 +192,15 @@ php public/admin/tool/configascode/cli/convertpresets.php \
 
 This copies the preset's supported `$CFG` settings into a policy file and sets the disabled-plugin list through `tool_configascode/plugindenylist`. See [Plugin allowlist and denylist](#plugin-allowlist-and-denylist). Use `--replace` when you intentionally want to replace an existing policy file.
 
-The generated file is PHP that every request includes, so the converter writes every value with `var_export()`, skips (and prints) a setting or plugin name that is not lower-case letters, digits and underscores, skips the core keys `config.php` owns or that decide who logs in or what code runs (`wwwroot`, `dataroot`, `dirroot`, `siteadmins`, `auth`, `customscripts`, `db*`, `alternative_*`, `forced_plugin_settings` and the like), names the source preset by its file name only, and refuses the result unless it parses and holds nothing but settings. It checks the text against an allowlist of tokens (only `$CFG` and `$denylist` assignments, one `require_once` of `common.php` and `implode()`). It writes through a temporary file created with mode 0640 and renamed into place, keeping the mode and group of the file it replaces when there is one, and prints a reminder that the web server user must be able to read `policy/<env>.php` (readable by its owner and group only); it refuses `--env=common`: `common.php` is shared by every policy. Generate the file where you build your release and deploy it with the code to every node.
+The generated file is PHP that every request includes, and a forced value wins at once, so the converter judges the preset before anything reaches the file. It writes every value with `var_export()` and skips, printing why:
+
+- a setting or plugin name that is not lower-case letters, digits and underscores;
+- the whole `tool_configascode` section: set the lists and task switches by hand in the policy (a preset could otherwise force `pluginallowlist` to `auth_none` or switch the tasks off);
+- the core keys `config.php` owns or that decide who logs in or what code runs (`wwwroot`, `dataroot`, `dirroot`, `siteadmins`, `auth`, `customscripts`, `xsendfile`, `disableupdateautodeploy`, `db*`, `alternative_*`, `forced_plugin_settings` and the like);
+- every setting that names a file, a program or a directory on the server: the ones the admin tree types as a file, executable or directory setting (`pathtophp`, `pathtodu`, `aspellpath`, `antivirus_clamav/pathtoclam`, `filter_tex/pathlatex` and so on, the settings core's own preset import guards with `preventexecpath`), and by name, whatever class the tree gives them (`pathto*`, which covers `antivirus_clamav/pathtounixsocket`, `ssl_cert`, `ssl_key`, `ssl_cainfo`, `ssl_capath` and the `alternatessl_` forms of `search_solr`, `aspellpath`, `geoip2file`, `filter_tex/path*`, `filter_algebra/path*`, `enrol_flatfile/location`), because plugins list file and socket paths as plain text settings; set those in `config.php` after checking them;
+- secrets: every name in core's "Settings with passwords" list (`adminpresets/sensiblesettings`, or core's default list when the site's is empty) and names ending in `pass`, `password` or `_pw` or holding `_pass`, `secret`, `token`, `apikey` or `salt`.
+
+It converts but lists for review the core settings that put markup on every page or steer outbound requests and client addresses (`additionalhtml*`, `enabletrusttext`, `allowobjectembed`, `curlsecurity*`, `getremoteaddrconf`, `proxy*`), and the plugin settings that steer an outbound or logging destination (`logstore_database/db*` and plugin setting names ending in `host`, `url`, `server`, `endpoint` or `socket`). It names the source preset by its file name only, with control and bidirectional characters removed, and refuses the result unless it parses and holds nothing but settings. It checks the text against an allowlist of tokens (only `$CFG` and `$denylist` assignments, one `require_once` of `common.php` and `implode()`). It writes through a temporary file created with mode 0640 and renamed into place, keeping the mode and group of the file it replaces when there is one, without its execute and world-write bits, and prints the mode the file ended with and a reminder that the web server user must be able to read `policy/<env>.php`; it refuses `--env=common` (`common.php` is shared by every policy) and any `--env` value that is not a valid environment name, which would otherwise replace `policy/default.php`. It reads the admin tree as the site administrator. Generate the file where you build your release and deploy it with the code to every node.
 
 ### Recommended pattern
 A practical deployment pattern is:
@@ -194,7 +225,7 @@ The plugin then loads the matching policy file from the plugin's `policy/` direc
 
 If a matching policy file does not exist, the `default.php` policy is used instead.
 
-> In BEHAT and PHPUnit, no environment policy file is applied. Instead, a dedicated testing policy is loaded so the plugin can prove it is resolving and applying a policy correctly without affecting normal lockdown settings.
+> In BEHAT and PHPUnit, no environment policy file is applied. Instead, a dedicated testing policy is loaded so the plugin can prove it is resolving and applying a policy correctly without affecting normal lockdown settings. A Behat web request is recognised before `lib/setup.php` the way `lib/setup.php` recognises it: by the host, port and path of `$CFG->behat_wwwroot`.
 
 While `config.php` includes the policy, the plugin records which settings the include added to or changed in `$CFG` and `$CFG->forced_plugin_settings`, with the values the policy gave them. That record is the only input of the synchronisation: values `config.php` sets on its own (database credentials, an SMTP password, a CLI-only `debug`) are forced as usual but never copied to the database. A setting the policy assigns the very value `config.php` already gave it is not seen as declared.
 
@@ -217,10 +248,12 @@ Each write goes to `config_log` with the value the row held before (read from th
 The synchronisation never records an environment by itself: until an administrator runs the command below, on a node whose `ENV` names the intended environment, it writes nothing, and the status check reports an error saying so. Afterwards a node whose `ENV` resolves to another environment, or to none, stops writing; the status check on that node reports the two environments as an error. `prod` and `prod.eu` normalise to the same environment (`prod`), so they share the stored environment, the hash and the policy file. When the change is intended (the first time, or the site moves from `stage` to `prod`, say), run on a node with the new environment:
 
 ```sh
-sudo -u www-data /usr/bin/php admin/tool/configascode/cli/acceptenvironment.php --run
+sudo -u www-data ENV=prod /usr/bin/php admin/tool/configascode/cli/acceptenvironment.php --run
 ```
 
-It records that node's environment and clears the stored hash, so the next run of the scheduled task writes the policy. Without `--run` it only shows both environments.
+It records that node's environment and clears the stored hash, so the next run of the scheduled task writes the policy. Without `--run` it only shows both environments. Give `ENV` on the command line as above: `sudo` drops it by default, and a process without `ENV` applies the default policy. The script then refuses, unless `--expected-env=<name>` names the environment the process applies (`--expected-env=default` when the default policy is the one intended); a name given while `ENV` is set must match too.
+
+When a node's policy forces `pluginallowlist` or `plugindenylist` (a key in `$CFG->forced_plugin_settings['tool_configascode']`, whatever its value), the hourly allowlist task follows the same rule: it changes no plugin, and says why in the task log, without the bootstrap, on a fallback, before an environment is accepted, or on a node whose environment is not the accepted one. Lists kept only in the database apply on every node as before.
 
 A node that starts cold (empty local caches) and a cron that runs in a fresh container each include the policy through `config.php` like any request, so they record the same declared settings and environment as the others: the decision to write reads the database (the stored hash, environment and rows) and the lock, never a node-local file.
 
@@ -265,7 +298,9 @@ The `denylist` entries always override the `allowlist`, this means you can for e
 
 The `denylist` DOES NOT support wildcards.
 
-Neither list disables `auth_manual`, `auth_nologin`, the authentication plugin of any site administrator, an enabled log store, this plugin, or (while multi-factor authentication is on) the last enabled multi-factor factor; such a plugin is left enabled and counted as protected in the task log. Other enabled authentication plugins stay manageable. The wildcards `auth_*` and `webservice_*` are refused as invalid entries, since they would enable every authentication method (`auth_none` among them) or every web service protocol.
+Neither list disables `auth_manual`, `auth_nologin`, the authentication plugin of any active (not suspended) site administrator, an enabled log store, this plugin, or (while multi-factor authentication is on) a factor whose loss would leave the other enabled factors, `factor_admin` left out, weighing less than the 100 a login needs; such a plugin is left enabled and counted as protected in the task log. The weight check is site-wide: it cannot know whether each user can complete each factor, and it counts conditional factors (limited by IP range, cohort, role or capability, or ones a user must still set up) at their full weight, so an allowlist that leaves only conditional factors can still lock out the users they do not apply to; the task log says so on each kept factor. Other enabled authentication plugins stay manageable. The wildcards `auth_*`, `webservice_*` and `factor_*` are refused as invalid entries, since they would enable every authentication method (`auth_none` among them), every web service protocol, or every factor (`factor_nosetup` and `factor_grace` let users through without a second factor). `enrol_*` and `mod_*` are accepted: enabling every enrolment method (guest and self among them) or every activity is a product decision the wildcard states openly.
+
+A line that is not a valid component, a byte that is not text included, is one invalid entry, logged and counted; the rest of the list still applies. A denied plugin of a type that cannot be disabled is logged and counted as a skipped type. Multi-factor factors are switched with their own enabled setting.
 
 Each type is switched with its own states: a filter is disabled with "Disabled" and enabled with "On" (a filter that is "Off, but available" counts as enabled and is left alone); a repository is disabled outright, not hidden (an enabled but hidden repository counts as enabled); a log store is switched through the "Manage log stores" list.
 
