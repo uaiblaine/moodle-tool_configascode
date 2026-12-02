@@ -33,7 +33,7 @@ defined('MOODLE_INTERNAL') || die();
 require_once(__DIR__ . '/fixtures/testable_presetshelper_tree.php');
 
 /**
- * Secrets named by the list only (smtpuser, recaptchaprivatekey carry no secret word), each beside a control.
+ * Secrets named by the list only (smtpuser, googlemapkey3 carry no secret word), each beside a control.
  */
 #[CoversClass(presetshelper::class)]
 #[Group('tool')]
@@ -45,7 +45,7 @@ final class preset_sensible_list_db_test extends advanced_testcase {
      * @return array{0: string, 1: string[]} The policy and the messages.
      */
     private function convert(): array {
-        $xml = '<NONE><SETTINGS><smtpuser>mailer</smtpuser><recaptchaprivatekey>k3y</recaptchaprivatekey>'
+        $xml = '<NONE><SETTINGS><smtpuser>mailer</smtpuser><googlemapkey3>k3y</googlemapkey3>'
             . '<enablebadges>1</enablebadges></SETTINGS></NONE>';
         $path = make_request_directory() . '/preset.xml';
         file_put_contents($path, '<?xml version="1.0"?><PRESET><ADMIN_SETTINGS>' . $xml . '</ADMIN_SETTINGS></PRESET>');

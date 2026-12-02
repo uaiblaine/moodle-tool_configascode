@@ -507,6 +507,66 @@ final class helper_test extends basic_testcase {
     }
 
     /**
+     * The request's answer is core's own, compared with behat_is_requested_url() on the same server variables,
+     * including core's leniencies an audit asked to tighten: a path prefix without a segment boundary, a port in
+     * HTTP_HOST that is not SERVER_PORT, a host in other case. A stricter answer here would load the environment's
+     * policy on a request core then serves as the Behat site.
+     *
+     * @param array $server The request's server variables, besides REMOTE_ADDR.
+     * @param bool $expected Whether the request is to the Behat site.
+     */
+    #[DataProvider('behat_request_provider')]
+    public function test_is_behat_site_answers_as_core(array $server, bool $expected): void {
+        global $CFG;
+        require_once($CFG->libdir . '/behat/lib.php');
+        $cfg = (object)['behat_wwwroot' => 'http://behat.example:8080/m', 'behat_prefix' => 'b_'];
+        $server += ['REMOTE_ADDR' => '10.0.0.1', 'SCRIPT_NAME' => '/m/index.php'];
+        $saved = $_SERVER;
+        try {
+            $_SERVER = $server + $_SERVER;
+            $core = behat_is_requested_url($cfg->behat_wwwroot);
+        } finally {
+            $_SERVER = $saved;
+        }
+
+        $this->assertSame($expected, $core, 'core');
+        $this->assertSame($core, helper::is_behat_site($cfg, $server));
+    }
+
+    /**
+     * Requests to compare with core: the site itself, and each leniency of core's beside a request it refuses.
+     *
+     * @return array
+     */
+    public static function behat_request_provider(): array {
+        $site = ['HTTP_HOST' => 'behat.example:8080', 'SERVER_PORT' => '8080'];
+        return [
+            'the behat site' => [$site, true],
+            'path prefix without a boundary' => [['SCRIPT_NAME' => '/moodle/login/index.php'] + $site, true],
+            'another path' => [['SCRIPT_NAME' => '/other/index.php'] + $site, false],
+            'port in HTTP_HOST other than SERVER_PORT' => [['HTTP_HOST' => 'behat.example:9999'] + $site, true],
+            'another SERVER_PORT' => [['SERVER_PORT' => '80'] + $site, false],
+            'host in other case' => [['HTTP_HOST' => 'BEHAT.example:8080'] + $site, false],
+            'another host' => [['HTTP_HOST' => 'www.example:8080'] + $site, false],
+        ];
+    }
+
+    /**
+     * A request to the address of a parallel run ($CFG->behat_parallel_run) is the Behat site, as
+     * behat_get_run_process() makes it one; without that entry the same request is not.
+     */
+    public function test_is_behat_site_reads_parallel_run_addresses(): void {
+        $cfg = (object)['behat_wwwroot' => 'http://behat.example', 'behat_prefix' => 'b_',
+            'behat_parallel_run' => [['behat_wwwroot' => 'http://run1.example:8001']]];
+        $request = ['REMOTE_ADDR' => '10.0.0.1', 'HTTP_HOST' => 'run1.example:8001', 'SERVER_PORT' => '8001',
+            'SCRIPT_NAME' => '/index.php'];
+
+        $this->assertTrue(helper::is_behat_site($cfg, $request));
+        unset($cfg->behat_parallel_run);
+        $this->assertFalse(helper::is_behat_site($cfg, $request));
+    }
+
+    /**
      * is_testing() asks the Behat detection that works before lib/setup.php: a request to $CFG->behat_wwwroot is a
      * test, the same request to another host is not.
      */

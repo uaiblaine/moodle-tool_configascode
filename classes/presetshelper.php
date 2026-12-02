@@ -72,14 +72,23 @@ class presetshelper {
     ];
 
     /**
-     * Narrow secret names the converter leaves out besides core's adminpresets/sensiblesettings list. Narrower
-     * than {@see policy_sync::SECRET_PATTERN}, which would drop passwordpolicy and minpasswordlength.
+     * Narrow secret names the converter leaves out besides core's adminpresets/sensiblesettings list and the
+     * password setting classes. Narrower than {@see policy_sync::SECRET_PATTERN}, which would drop passwordpolicy
+     * and minpasswordlength.
      */
-    private const SECRET_NAME_PATTERN = '/_pass|pass$|password$|_pw$|secret|token|apikey|salt/';
+    private const SECRET_NAME_PATTERN = '/_pass|pass$|password$|_pw$|pwd|secret|token|api_?key|private_?key'
+        . '|(?:encryption|signing|access|auth)_?key|jwt|salt|hmac|(?:^|_)dsn(?:$|_)|credential|bearer/';
+
+    /** Admin setting classes that hold a secret whatever the setting's name (subclasses included). */
+    private const SECRET_SETTING_CLASSES = [\admin_setting_configpasswordunmask::class, \admin_setting_encryptedpassword::class];
 
     /** Core settings kept but listed for review: markup on every page, trusted text, outbound requests, client addresses. */
     private const REVIEW_CORE_PATTERN = '/^(?:additionalhtml|curlsecurity|proxy)'
         . '|^(?:enabletrusttext|allowobjectembed|getremoteaddrconf)$/';
+
+    /** Core settings kept but listed for review: they open or close a way into the site. */
+    private const REVIEW_ACCESS_PATTERN = '/^(?:enablewebservices|enablemobilewebservice|webserviceprotocols'
+        . '|enrol_plugins_enabled|cronclionly)$/';
 
     /** Plugin settings kept but listed for review, by plugin ('*' for any plugin): destinations the plugin connects to or logs to. */
     private const REVIEW_PLUGIN_PATTERNS = [
@@ -391,10 +400,11 @@ class presetshelper {
         foreach ($children as $child) {
             if ($child instanceof \admin_category) {
                 $this->collect_setting_classes($child->children);
-            } else if ($child instanceof \admin_settingpage) {
+            } else if ($child instanceof \admin_settingpage && is_object($child->settings)) {
                 foreach ($child->settings as $setting) {
                     $plugin = ($setting->plugin === '' || $setting->plugin === null) ? 'none' : $setting->plugin;
-                    $this->settingclasses[$plugin . '/' . $setting->name] = get_class($setting);
+                    // Lower-cased as the converter lower-cases the preset's names, so a mixed-case name still finds its class.
+                    $this->settingclasses[strtolower($plugin . '/' . $setting->name)] = get_class($setting);
                 }
             }
         }
@@ -429,6 +439,27 @@ class presetshelper {
         $sensible = array_map('trim', explode(',', ($configured === '') ? self::SENSIBLE_SETTINGS_DEFAULT : $configured));
         return in_array($setting . '@@' . $plugin, $sensible, true)
             || preg_match(self::SECRET_NAME_PATTERN, $setting) === 1;
+    }
+
+    /**
+     * Whether the admin tree types a setting as a password ({@see self::SECRET_SETTING_CLASSES}), so a plugin's
+     * secret is left out whatever its name.
+     *
+     * @param string $plugin Plugin name, 'none' for core.
+     * @param string $setting Setting name.
+     * @return bool
+     */
+    protected function is_secret_class(string $plugin, string $setting): bool {
+        $class = $this->get_admin_setting_classes()[$plugin . '/' . $setting] ?? null;
+        if ($class === null) {
+            return false;
+        }
+        foreach (self::SECRET_SETTING_CLASSES as $secretclass) {
+            if (is_a($class, $secretclass, true)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -478,8 +509,9 @@ class presetshelper {
      * Settings of the NONE plugin become $CFG->name lines, the others forced_plugin_settings lines. Names are
      * lower-cased and '__' in a plugin name becomes '/', as {@see \core_adminpresets\manager::import_preset()} reads them.
      * Skipped with a message, in this order: a name outside SETTING_NAME_PATTERN or PLUGIN_NAME_PATTERN, this
-     * plugin's whole section, a core bootstrap name, a path setting, a secret. A setting of REVIEW_CORE_PATTERN
-     * is kept with a message.
+     * plugin's whole section, a core bootstrap name, a path setting, a secret (by name, by its admin setting class or
+     * by its value, {@see policy_sync::is_secret_value()}). A setting of REVIEW_CORE_PATTERN or
+     * REVIEW_ACCESS_PATTERN is kept with a message.
      *
      * @param SimpleXMLElement $xml Parsed preset XML.
      * @param array $lines Current lines to append to.
@@ -527,7 +559,11 @@ class presetshelper {
                         . "set it in config.php after checking it.";
                     continue;
                 }
-                if (self::is_secret_setting($plugin, $setting)) {
+                if (
+                    self::is_secret_setting($plugin, $setting)
+                    || $this->is_secret_class($plugin, $setting)
+                    || policy_sync::is_secret_value($value)
+                ) {
                     $this->messages[] = "Skipped setting '{$label}': it holds a secret; keep it in config.php.";
                     continue;
                 }
@@ -535,6 +571,10 @@ class presetshelper {
                     if (preg_match(self::REVIEW_CORE_PATTERN, $setting) === 1) {
                         $this->messages[] = "Review setting '{$label}' before deploying the policy: it puts markup on "
                             . "every page or steers outbound requests or client addresses.";
+                    }
+                    if (preg_match(self::REVIEW_ACCESS_PATTERN, $setting) === 1) {
+                        $this->messages[] = "Review setting '{$label}' before deploying the policy: it opens or closes a "
+                            . "way into the site.";
                     }
                     $lines[] = '$CFG->' . $setting . ' = ' . $this->format_value($value) . ';';
                     continue;
