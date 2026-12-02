@@ -4,6 +4,44 @@
 
 Every setting declared by a policy is forced. Since the policy is loaded before Moodle's `lib/setup.php`, policy settings are locked and cannot be changed through the Moodle administration UI. This gives Moodle teams a reliable way to protect critical configuration while keeping each environment consistent and manageable.
 
+## This fork
+
+This repository is a fork of
+[martinholden/moodle-tool_configascode](https://github.com/martinholden/moodle-tool_configascode) that
+supports **Moodle 5.3 only** (PHP 8.3+). Its default branch, `MOODLE_503_STABLE`, is upstream's `main`
+with the changes listed in [FORK.md](FORK.md); bugs that are not specific to this fork belong upstream.
+
+What an administrator needs to know before installing it:
+
+- **Tables:** none. The plugin keeps no data of its own.
+- **Capabilities:** none. The settings page (Site administration > Plugins > Admin tools >
+  Configuration as Code) needs `moodle/site:config`, like every admin setting.
+- **Settings:** four, in the plugin's settings page; each can also be forced from a policy file:
+  - `tool_configascode/sync_policy_task_enabled`: when off, the scheduled policy synchronisation
+    skips its work and says so in the task log. On by default.
+  - `tool_configascode/enforce_plugin_allowlist_task_enabled`: when off, the scheduled plugin
+    allowlist and denylist enforcement skips its work and says so in the task log. On by default.
+  - `tool_configascode/pluginallowlist`: one plugin component per line (or `type_*`) to keep enabled;
+    adding any entry manages the whole plugin type.
+  - `tool_configascode/plugindenylist`: one plugin component per line to force disabled; it wins over
+    the allowlist and takes no wildcards.
+- **Scheduled tasks:** "Synchronise policy database state" every 15 minutes and "Enforce plugin
+  allowlist" every hour (Site administration > Server > Tasks > Scheduled tasks).
+- **Dependencies:** none beyond core.
+- **After installing:** add the `applypolicy.php` include to `config.php`, before the line that
+  requires `lib/setup.php` (see [Enable the policy loader](#enable-the-policy-loader)); without it the
+  plugin loads no policy and the status check says so. The include reads
+  `public/admin/tool/configascode/applypolicy.php`.
+- **Personal data:** none is stored (null privacy provider). The policy synchronisation does copy
+  every value that `config.php` or a policy forces for a setting that already has a row in `config`
+  or `config_plugins` into that row, and writes the change to the configuration log, so a secret
+  forced in `config.php` (an SMTP password, an API key) ends up in the database and in the log in
+  clear text.
+- **Several web nodes:** the policy files are PHP files under the Moodle code directory
+  (`dirroot`), so deploy them with the code to every node. Every node must have the same `ENV`
+  value and the same `config.php` include: a node that resolves another environment applies another
+  policy, and the next synchronisation writes that policy's values to the shared database.
+
 ## Why use this?
 
 Moodle configuration is normally managed by site administrators through the administration UI. That is convenient for day-to-day administration, but it can make important settings difficult to audit, reproduce, and protect across multiple environments. Manual changes can also create configuration drift between development, staging, and production.
@@ -47,7 +85,7 @@ The Configuration as Code flow is:
 The bootstrap application is immediate; database reconciliation is eventual and requires Moodle cron.
 
 ### Why is this different to 'Site admin presets'?
-The [Site Admin Presets](https://docs.moodle.org/405/en/Site_admin_presets) functionality allows the site and plugin config values to be set, but it does not prevent a user with sufficient capabilities from changing the setting afterwards via the UI.
+The [Site Admin Presets](https://docs.moodle.org/503/en/Site_admin_presets) functionality allows the site and plugin config values to be set, but it does not prevent a user with sufficient capabilities from changing the setting afterwards via the UI.
 
 The plugin's policies are loaded before `lib/setup.php`, so Moodle treats every setting declared by a policy as `forced`. This is Moodle's standard way of preventing UI changes.
 
@@ -57,18 +95,6 @@ Install the plugin in the normal Moodle way.
 ### Enable the policy loader
 Update `config.php` so the policy is loaded before Moodle setup runs. Add the relevant include before `require_once(__DIR__ . '/lib/setup.php'); // Do not edit`.
 
-#### Moodle versions earlier than 5.1
-```php
-// Include the tool_configascode plugin policy code.
-// Add a file_exists guardrail in case plugin is removed.
-if (file_exists(__DIR__ . '/admin/tool/configascode/applypolicy.php')) {
-    require_once(__DIR__ . '/admin/tool/configascode/applypolicy.php');
-}
-
-require_once(__DIR__ . '/lib/setup.php'); // Do not edit
-```
-
-#### Moodle versions 5.1 or later
 ```php
 // Include the tool_configascode plugin policy code.
 // Add a file_exists guardrail in case plugin is removed.
@@ -80,7 +106,7 @@ require_once(__DIR__ . '/lib/setup.php'); // Do not edit
 ```
 
 ## Create your policy files
-Policy files live in the plugin's `policy/` directory (`admin/tool/configascode/policy/` before Moodle 5.1, or `public/admin/tool/configascode/policy/` in Moodle 5.1 and later).
+Policy files live in the plugin's `policy/` directory (`public/admin/tool/configascode/policy/`).
 
 Common files in this plugin are:
 
@@ -117,12 +143,12 @@ So if `ENV` is set to `QA`, Moodle will load `policy/qa.php`. If `ENV` is set to
 For built-in names, a single dot is allowed only after the complete prefix and only when followed by a non-empty safe suffix: `DEV.local` and `PROD.container1` both resolve to their built-in policies. Dots are not allowed in custom environment names, and multiple dots or unsafe suffix characters cause the `default.php` policy to be used.
 
 ### Converting a site preset file
-You can use the command line utility `cli/convertpresets.php` to convert [Site Admin Presets](https://docs.moodle.org/405/en/Site_admin_presets) files into a policy file.
+You can use the command line utility `cli/convertpresets.php` to convert [Site Admin Presets](https://docs.moodle.org/503/en/Site_admin_presets) files into a policy file.
 
 Pass the CLI a Site Admin Presets XML file and a target environment, for example:
 
 ```PHP
-php admin/tool/configascode/cli/convertpresets.php \
+php public/admin/tool/configascode/cli/convertpresets.php \
     --source="mypresets.xml" \
     --env="myenv"
 ```

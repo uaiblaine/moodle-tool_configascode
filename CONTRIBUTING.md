@@ -1,5 +1,7 @@
 # Contributing
 
+> This fork's branches, sync procedure and release flow are in [FORK.md](FORK.md); the text below is upstream's flow, kept for reference.
+
 Thanks for helping improve `tool_configascode`.
 
 ## Development workflow

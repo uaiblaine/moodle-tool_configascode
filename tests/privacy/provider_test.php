@@ -26,17 +26,15 @@
 namespace tool_configascode\privacy;
 
 use basic_testcase;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\Group;
 
 /**
  * Privacy tests for tool_configascode.
- *
- * @covers \tool_configascode\privacy\provider
- *
- * PHP UNIT GROUPS:
- *
- * @group tool
- * @group tool_configascode
  */
+#[CoversClass(\tool_configascode\privacy\provider::class)]
+#[Group('tool')]
+#[Group('tool_configascode')]
 final class provider_test extends basic_testcase {
     /**
      * Test the privacy provider reason contract and its language string.

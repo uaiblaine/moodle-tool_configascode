@@ -32,6 +32,8 @@ namespace tool_configascode\check;
 
 use advanced_testcase;
 use core\check\result;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\Group;
 
 defined('MOODLE_INTERNAL') || die();
 
@@ -41,20 +43,14 @@ require_once(__DIR__ . '/../fixtures/testable_configascode_check.php');
 /**
  * Database-backed functional tests for tool_configascode check class.
  *
- * @covers \tool_configascode\check\configascode_check
- *
- * PHP UNIT GROUPS:
- *
- * @group tool
- * @group tool_configascode
  * @SuppressWarnings(PHPMD.TooManyPublicMethods)
  */
+#[CoversClass(\tool_configascode\check\configascode_check::class)]
+#[Group('tool')]
+#[Group('tool_configascode')]
 final class configascode_check_db_test extends advanced_testcase {
     /**
      * Test stored hash and time helpers normalise invalid and valid config values.
-     *
-     * @covers \tool_configascode\check\configascode_check::get_stored_policy_hash
-     * @covers \tool_configascode\check\configascode_check::get_stored_policy_time
      */
     public function test_real_stored_hash_and_time_helpers(): void {
         $this->resetAfterTest(true);
@@ -81,8 +77,6 @@ final class configascode_check_db_test extends advanced_testcase {
 
     /**
      * Test get_result reports whether the policy sync task is enabled.
-     *
-     * @covers \tool_configascode\check\configascode_check::get_result
      */
     public function test_get_result_reports_sync_task_enabled_state(): void {
         $this->resetAfterTest(true);
@@ -109,8 +103,6 @@ final class configascode_check_db_test extends advanced_testcase {
 
     /**
      * Test a disabled sync task does not lower a critical bootstrap status.
-     *
-     * @covers \tool_configascode\check\configascode_check::get_result
      */
     public function test_disabled_sync_task_does_not_mask_critical_bootstrap_failure(): void {
         $this->resetAfterTest(true);

@@ -26,6 +26,8 @@
 namespace tool_configascode;
 
 use basic_testcase;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\Group;
 
 /**
  * Tests for preset_converter class.
@@ -34,9 +36,10 @@ use basic_testcase;
  * @copyright   2026 Martin Holden
  * @author      Martin Holden <8504612+martinholden@users.noreply.github.com>
  * @license     http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
- * @group tool
- * @group tool_configascode
  */
+#[CoversClass(\tool_configascode\preset_converter::class)]
+#[Group('tool')]
+#[Group('tool_configascode')]
 final class preset_converter_test extends basic_testcase {
     /** @var string Temporary directory for test files. */
     private string $tempdir;
@@ -116,7 +119,6 @@ final class preset_converter_test extends basic_testcase {
     /**
      * Test normalize_source_path with an absolute path.
      *
-     * @covers \tool_configascode\preset_converter::normalize_source_path
      * @return void
      */
     public function test_normalize_source_path_absolute(): void {
@@ -129,7 +131,6 @@ final class preset_converter_test extends basic_testcase {
     /**
      * Test normalize_source_path with a relative path.
      *
-     * @covers \tool_configascode\preset_converter::normalize_source_path
      * @return void
      */
     public function test_normalize_source_path_relative(): void {
@@ -148,7 +149,6 @@ final class preset_converter_test extends basic_testcase {
     /**
      * Test normalize_source_path with backslash path separators.
      *
-     * @covers \tool_configascode\preset_converter::normalize_source_path
      * @return void
      */
     public function test_normalize_source_path_normalize_separators(): void {
@@ -166,7 +166,6 @@ final class preset_converter_test extends basic_testcase {
     /**
      * Test validate with missing source file.
      *
-     * @covers \tool_configascode\preset_converter::validate
      * @return void
      */
     public function test_validate_missing_source_file(): void {
@@ -180,7 +179,6 @@ final class preset_converter_test extends basic_testcase {
     /**
      * Test validate with empty environment.
      *
-     * @covers \tool_configascode\preset_converter::validate
      * @return void
      */
     public function test_validate_empty_environment(): void {
@@ -196,7 +194,6 @@ final class preset_converter_test extends basic_testcase {
     /**
      * Test validate with existing target file and replace disabled.
      *
-     * @covers \tool_configascode\preset_converter::validate
      * @return void
      */
     public function test_validate_target_exists_no_replace(): void {
@@ -213,7 +210,6 @@ final class preset_converter_test extends basic_testcase {
     /**
      * Test validate with existing target file but replace enabled.
      *
-     * @covers \tool_configascode\preset_converter::validate
      * @return void
      */
     public function test_validate_target_exists_with_replace(): void {
@@ -230,7 +226,6 @@ final class preset_converter_test extends basic_testcase {
     /**
      * Test validate with valid parameters.
      *
-     * @covers \tool_configascode\preset_converter::validate
      * @return void
      */
     public function test_validate_success(): void {
@@ -247,7 +242,6 @@ final class preset_converter_test extends basic_testcase {
     /**
      * Test convert with validation failure.
      *
-     * @covers \tool_configascode\preset_converter::convert
      * @return void
      */
     public function test_convert_validation_failure(): void {
@@ -262,7 +256,6 @@ final class preset_converter_test extends basic_testcase {
     /**
      * Test convert with valid preset file.
      *
-     * @covers \tool_configascode\preset_converter::convert
      * @return void
      */
     public function test_convert_success(): void {
@@ -292,7 +285,6 @@ final class preset_converter_test extends basic_testcase {
     /**
      * Test convert with replace enabled.
      *
-     * @covers \tool_configascode\preset_converter::convert
      * @return void
      */
     public function test_convert_success_with_replace(): void {
@@ -325,7 +317,6 @@ final class preset_converter_test extends basic_testcase {
     /**
      * Invalid XML, empty files, and whitespace-only files must not create a policy.
      *
-     * @covers \tool_configascode\preset_converter::convert
      * @return void
      */
     public function test_convert_invalid_xml_and_empty_files_do_not_create_target(): void {
@@ -357,7 +348,6 @@ final class preset_converter_test extends basic_testcase {
     /**
      * Invalid XML and empty files must not replace an existing policy.
      *
-     * @covers \tool_configascode\preset_converter::convert
      * @return void
      */
     public function test_convert_invalid_xml_and_empty_files_do_not_replace_target(): void {
@@ -384,7 +374,6 @@ final class preset_converter_test extends basic_testcase {
     /**
      * A well-formed preset without settings relevant to this helper converts successfully.
      *
-     * @covers \tool_configascode\preset_converter::convert
      * @return void
      */
     public function test_convert_valid_preset_without_relevant_settings(): void {
@@ -407,7 +396,6 @@ final class preset_converter_test extends basic_testcase {
     /**
      * Test the constructor accepts its parameters.
      *
-     * @covers \tool_configascode\preset_converter::__construct
      * @return void
      */
     public function test_constructor(): void {
@@ -421,7 +409,6 @@ final class preset_converter_test extends basic_testcase {
     /**
      * Test normalize_source_path with absolute path that is already readable.
      *
-     * @covers \tool_configascode\preset_converter::normalize_source_path
      * @return void
      */
     public function test_normalize_source_path_absolute_readable(): void {
@@ -437,7 +424,6 @@ final class preset_converter_test extends basic_testcase {
     /**
      * Test normalize_source_path with relative path that becomes readable.
      *
-     * @covers \tool_configascode\preset_converter::normalize_source_path
      * @return void
      */
     public function test_normalize_source_path_relative_becomes_readable(): void {
@@ -452,7 +438,6 @@ final class preset_converter_test extends basic_testcase {
     /**
      * Test convert with multiple successful conversions (idempotency).
      *
-     * @covers \tool_configascode\preset_converter::convert
      * @return void
      */
     public function test_convert_idempotent_with_replace(): void {
@@ -488,7 +473,6 @@ final class preset_converter_test extends basic_testcase {
     /**
      * Test convert's success message names the action and the target path; it does not name the environment.
      *
-     * @covers \tool_configascode\preset_converter::convert
      * @return void
      */
     public function test_convert_success_message_includes_environment(): void {
@@ -518,7 +502,6 @@ final class preset_converter_test extends basic_testcase {
      *
      * Creates a directory at the target location to force file_put_contents to fail.
      *
-     * @covers \tool_configascode\preset_converter::convert
      * @return void
      */
     public function test_convert_write_failure_target_is_directory(): void {
@@ -561,7 +544,6 @@ final class preset_converter_test extends basic_testcase {
      * A readable directory passes the converter's readability validation, but is
      * rejected by presetshelper as a non-file when the conversion starts.
      *
-     * @covers \tool_configascode\preset_converter::convert
      * @return void
      */
     public function test_convert_catches_preset_loading_exception(): void {

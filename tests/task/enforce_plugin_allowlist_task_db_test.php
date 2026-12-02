@@ -27,22 +27,18 @@ namespace tool_configascode\task;
 
 use advanced_testcase;
 use core_plugin_manager;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\Group;
 
 /**
  * Database-backed functional tests for tool_configascode scheduled task.
- *
- * @covers \tool_configascode\task\enforce_plugin_allowlist_task
- *
- * PHP UNIT GROUPS:
- *
- * @group tool
- * @group tool_configascode
  */
+#[CoversClass(\tool_configascode\task\enforce_plugin_allowlist_task::class)]
+#[Group('tool')]
+#[Group('tool_configascode')]
 final class enforce_plugin_allowlist_task_db_test extends advanced_testcase {
     /**
      * Test get_name returns the expected language string.
-     *
-     * @covers \tool_configascode\task\enforce_plugin_allowlist_task::get_name
      */
     public function test_get_name(): void {
         $task = new enforce_plugin_allowlist_task();
@@ -55,8 +51,6 @@ final class enforce_plugin_allowlist_task_db_test extends advanced_testcase {
 
     /**
      * Test execute enforces the configured plugin allowlist, logs through mtrace() and then restores the silent logger.
-     *
-     * @covers \tool_configascode\task\enforce_plugin_allowlist_task::execute
      */
     public function test_execute_enforces_plugin_allowlist(): void {
         $this->resetAfterTest(true);
@@ -82,8 +76,6 @@ final class enforce_plugin_allowlist_task_db_test extends advanced_testcase {
 
     /**
      * An unset task-enabled setting does not prevent enforcement.
-     *
-     * @covers \tool_configascode\task\enforce_plugin_allowlist_task::execute
      */
     public function test_execute_enforces_when_task_enabled_setting_is_unset(): void {
         $this->resetAfterTest(true);
@@ -104,8 +96,6 @@ final class enforce_plugin_allowlist_task_db_test extends advanced_testcase {
 
     /**
      * The scheduled task leaves plugin state unchanged when enforcement is disabled.
-     *
-     * @covers \tool_configascode\task\enforce_plugin_allowlist_task::execute
      */
     public function test_execute_does_not_enforce_when_task_disabled(): void {
         $this->resetAfterTest(true);

@@ -1,20 +1,39 @@
 # Changelog
 
-## [v2026110201](https://github.com/martinholden/moodle-tool_configascode/tree/v2026110201) (2026-11-30)
+All notable changes to this fork are documented in this file. Upstream's changes are in
+[martinholden/moodle-tool_configascode](https://github.com/martinholden/moodle-tool_configascode).
 
-[Full Changelog](https://github.com/martinholden/moodle-tool_configascode/compare/v2026110200...v2026110201)
+## [2026120100] - 2026-12-01 (fork 1.0.1+uai.1)
 
-**Fixed bugs:**
+First release of the uaiblaine fork, branch `MOODLE_503_STABLE`. `main` keeps mirroring upstream.
 
-- Release v2026110201 [\#11](https://github.com/martinholden/moodle-tool_configascode/pull/11) ([martinholden](https://github.com/martinholden))
-- \(bug\) Fix Policy Path Traversal \#9 [\#10](https://github.com/martinholden/moodle-tool_configascode/pull/10) ([martinholden](https://github.com/martinholden))
-- \(bug\) Fix the Grunt Failure \#7 [\#8](https://github.com/martinholden/moodle-tool_configascode/pull/8) ([martinholden](https://github.com/martinholden))
-- \(bug\) add licence \#1 [\#5](https://github.com/martinholden/moodle-tool_configascode/pull/5) ([martinholden](https://github.com/martinholden))
-- \(bug\) frankenstyle constant names \#3 [\#4](https://github.com/martinholden/moodle-tool_configascode/pull/4) ([martinholden](https://github.com/martinholden))
+### Changed
 
-## [v2026110200](https://github.com/martinholden/moodle-tool_configascode/tree/v2026110200) (2026-11-02)
+- Moodle 5.3 only (`requires = 2026100500`, `supported = [503, 503]`), date-based fork version and a
+  `+uai.N` release. `db/upgrade.php` needs no step.
+- CI: one job for Moodle 5.3 in `.github/workflows/ci.yml` (the shared reusable workflow) and the
+  marketplace release workflow replace upstream's matrix and changelog-generating workflows;
+  `phpunit-9.xml` and `phpunit-11.xml` and `tests/README_PHPUNIT.md` are gone (core's PHPUnit
+  configuration runs the suite).
+- English strings in sentence case (`checkconfigascode_testingenvironment`,
+  `checkconfigascode_normalisedenvironment`, `checkconfigascode_policyfileexists`,
+  `checkconfigascode_synclogsurl`, `policy:default`, `policy:istesting`, `policy:notfound`,
+  `policy:ok`); `lang/pt_br` added in step with `lang/en`.
+- Test coverage and group metadata as PHPUnit attributes instead of docblock tags;
+  `plugin_allowlist_test.php` loads the fixture it uses.
+- Comments rewritten to say what the code does not (comment audit); no behaviour change.
+- README: Moodle 5.3 only, "This fork" section (tables, settings, scheduled tasks, installation step,
+  personal data, several web nodes).
 
-[Full Changelog](https://github.com/martinholden/moodle-tool_configascode/compare/46ef90efc13047c4debde9b2f588664b597e589f...v2026110200)
+### Added
 
+- `FORK.md` (branches, sync procedure, patch ledger), `CLAUDE.md`, `COPYING.txt`, `LICENSE` (was
+  `LICENSE.txt`), `.gitattributes` that keeps development files out of the release package,
+  `phpcs.xml`, `.phpcsignore`, `.moodle-plugin-ci.yml`, and `tests/marketplace_readiness_test.php`.
 
+## Upstream history
 
+- **2026110201** (1.0.1): policy path traversal through the `ENV` value fixed; Grunt failure fixed.
+- **2026110200** (1.0.0): first release. Environment policies loaded before `lib/setup.php`,
+  scheduled synchronisation of policy values with the database, plugin allowlist and denylist
+  enforcement, site admin preset converter, status check, null privacy provider.

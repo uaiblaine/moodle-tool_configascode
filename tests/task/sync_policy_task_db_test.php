@@ -25,22 +25,18 @@
 namespace tool_configascode\task;
 
 use advanced_testcase;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\Group;
 
 /**
  * Database-backed functional tests for the policy synchronisation scheduled task.
- *
- * @covers \tool_configascode\task\sync_policy_task
- *
- * PHP UNIT GROUPS:
- *
- * @group tool
- * @group tool_configascode
  */
+#[CoversClass(\tool_configascode\task\sync_policy_task::class)]
+#[Group('tool')]
+#[Group('tool_configascode')]
 final class sync_policy_task_db_test extends advanced_testcase {
     /**
      * Test get_name returns the expected language string.
-     *
-     * @covers \tool_configascode\task\sync_policy_task::get_name
      */
     public function test_get_name(): void {
         $task = new sync_policy_task();
@@ -53,8 +49,6 @@ final class sync_policy_task_db_test extends advanced_testcase {
 
     /**
      * The scheduled task reconciles policy values, logs through mtrace() and then restores the silent logger.
-     *
-     * @covers \tool_configascode\task\sync_policy_task::execute
      */
     public function test_execute_syncs_policy_values(): void {
         global $CFG, $DB;
@@ -87,8 +81,6 @@ final class sync_policy_task_db_test extends advanced_testcase {
 
     /**
      * The scheduled task syncs policy values when the enable setting is unset.
-     *
-     * @covers \tool_configascode\task\sync_policy_task::execute
      */
     public function test_execute_syncs_when_task_enabled_setting_is_unset(): void {
         global $CFG, $DB;
@@ -116,8 +108,6 @@ final class sync_policy_task_db_test extends advanced_testcase {
 
     /**
      * The scheduled task leaves policy state and sync metadata unchanged when disabled.
-     *
-     * @covers \tool_configascode\task\sync_policy_task::execute
      */
     public function test_execute_does_not_sync_when_task_disabled(): void {
         global $CFG, $DB;
@@ -146,8 +136,6 @@ final class sync_policy_task_db_test extends advanced_testcase {
 
     /**
      * The task restores the default logger when policy synchronization throws.
-     *
-     * @covers \tool_configascode\task\sync_policy_task::execute
      */
     public function test_execute_resets_logger_after_sync_exception(): void {
         global $CFG;

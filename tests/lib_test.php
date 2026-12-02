@@ -26,18 +26,19 @@
 namespace tool_configascode;
 
 use basic_testcase;
+use PHPUnit\Framework\Attributes\CoversFunction;
+use PHPUnit\Framework\Attributes\Group;
 
 defined('MOODLE_INTERNAL') || die();
 require_once(__DIR__ . '/../lib.php');
 
 /**
  * Functional tests for tool_configascode lib functions.
- *
- * PHP UNIT GROUPS:
- *
- * @group tool
- * @group tool_configascode
  */
+#[CoversFunction('tool_configascode_status_checks')]
+#[CoversFunction('tool_configascode_apply_policy')]
+#[Group('tool')]
+#[Group('tool_configascode')]
 final class lib_test extends basic_testcase {
     /**
      * Backed-up CFG values for the policy test values.
@@ -91,8 +92,6 @@ final class lib_test extends basic_testcase {
 
     /**
      * Test the status checks hook returns the configascode check.
-     *
-     * @covers \tool_configascode_status_checks
      */
     public function test_status_checks_returns_configascode_check(): void {
         $checks = \tool_configascode_status_checks();
@@ -103,8 +102,6 @@ final class lib_test extends basic_testcase {
 
     /**
      * Test apply_policy loads the resolved policy when it exists.
-     *
-     * @covers \tool_configascode_apply_policy
      */
     public function test_apply_policy_loads_resolved_policy_when_present(): void {
         global $CFG;
@@ -125,8 +122,6 @@ final class lib_test extends basic_testcase {
 
     /**
      * Test apply_policy loads the resolved policy via require_once when force include is disabled.
-     *
-     * @covers \tool_configascode_apply_policy
      */
     public function test_apply_policy_loads_resolved_policy_with_require_once_when_present(): void {
         $loadedpath = \tool_configascode_apply_policy(function (): bool {
@@ -141,8 +136,6 @@ final class lib_test extends basic_testcase {
 
     /**
      * Test apply_policy falls back to the default policy when the resolved policy is missing.
-     *
-     * @covers \tool_configascode_apply_policy
      */
     public function test_apply_policy_falls_back_to_default_policy_when_missing(): void {
         $loadedpath = \tool_configascode_apply_policy(function (): bool {
@@ -157,8 +150,6 @@ final class lib_test extends basic_testcase {
 
     /**
      * Test apply_policy falls back to default policy via include when force include is enabled.
-     *
-     * @covers \tool_configascode_apply_policy
      */
     public function test_apply_policy_falls_back_to_default_policy_with_include_when_missing(): void {
         $loadedpath = \tool_configascode_apply_policy(function (): bool {

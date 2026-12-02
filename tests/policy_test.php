@@ -26,23 +26,22 @@
 namespace tool_configascode;
 
 use basic_testcase;
+use PHPUnit\Framework\Attributes\CoversFunction;
+use PHPUnit\Framework\Attributes\CoversNothing;
+use PHPUnit\Framework\Attributes\Group;
 
 defined('MOODLE_INTERNAL') || die();
 require_once(__DIR__ . '/../lib.php');
 
 /**
  * Functional test for tool_configascode
- *
- * PHP UNIT GROUPS:
- *
- * @group tool
- * @group tool_configascode
  */
+#[CoversFunction('tool_configascode_apply_policy')]
+#[Group('tool')]
+#[Group('tool_configascode')]
 final class policy_test extends basic_testcase {
     /**
      * Test policy is applied when PHPUNIT environment is detected.
-     *
-     * @covers \tool_configascode_apply_policy
      */
     public function test_policy_applied(): void {
         global $CFG;
@@ -83,9 +82,8 @@ final class policy_test extends basic_testcase {
 
     /**
      * Test environment policy settings override common settings and config.php values.
-     *
-     * @coversNothing
      */
+    #[CoversNothing]
     public function test_environment_policy_settings_override_common_and_config(): void {
         global $CFG;
 

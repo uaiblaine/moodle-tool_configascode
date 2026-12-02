@@ -32,6 +32,9 @@ namespace tool_configascode\check;
 
 use basic_testcase;
 use core\check\result;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 
 defined('MOODLE_INTERNAL') || die();
 
@@ -41,14 +44,11 @@ require_once(__DIR__ . '/../fixtures/testable_configascode_check.php');
 /**
  * Functional test for tool_configascode check class.
  *
- * @covers \tool_configascode\check\configascode_check
- *
- * PHP UNIT GROUPS:
- *
- * @group tool
- * @group tool_configascode
  * @SuppressWarnings(PHPMD.TooManyPublicMethods)
  */
+#[CoversClass(\tool_configascode\check\configascode_check::class)]
+#[Group('tool')]
+#[Group('tool_configascode')]
 final class configascode_check_test extends basic_testcase {
     /**
      * Builds a check test double with the desired state.
@@ -66,8 +66,6 @@ final class configascode_check_test extends basic_testcase {
 
     /**
      * Test get_result in testing mode.
-     *
-     * @covers \tool_configascode\check\configascode_check::get_result
      */
     public function test_get_result_testing_mode(): void {
         $result = $this->build_check('prod001', true, true)->get_result();
@@ -85,7 +83,7 @@ final class configascode_check_test extends basic_testcase {
             'data-policy-file-exists="yes"',
             'data-policy-path="admin/tool/configascode/tests/fixtures/testingpolicy.php"',
             'data-synclogsurl="/admin/tasklogs.php?filter=%5Ctool_configascode%5Ctask%5Csync_policy_task"',
-            'TESTING ENVIRONMENT',
+            'Testing environment',
         ];
 
         foreach ($expecteddetails as $expected) {
@@ -95,8 +93,6 @@ final class configascode_check_test extends basic_testcase {
 
     /**
      * Test get_result when the default policy is active.
-     *
-     * @covers \tool_configascode\check\configascode_check::get_result
      */
     public function test_get_result_default_policy(): void {
         $result = $this->build_check('', false, true)->get_result();
@@ -123,8 +119,6 @@ final class configascode_check_test extends basic_testcase {
 
     /**
      * Test get_result when an explicit default-style environment is supplied.
-     *
-     * @covers \tool_configascode\check\configascode_check::get_result
      */
     public function test_get_result_default_style_policy(): void {
         $result = $this->build_check('default001', false, true)->get_result();
@@ -151,8 +145,6 @@ final class configascode_check_test extends basic_testcase {
 
     /**
      * Test get_result when a production policy exists.
-     *
-     * @covers \tool_configascode\check\configascode_check::get_result
      */
     public function test_get_result_existing_policy(): void {
         $result = $this->build_check('prod001', false, true)->get_result();
@@ -182,9 +174,8 @@ final class configascode_check_test extends basic_testcase {
      *
      * @param string $env The raw environment value.
      * @param string $expectedenv The normalised environment value.
-     * @dataProvider existing_policy_provider
-     * @covers \tool_configascode\check\configascode_check::get_result
      */
+    #[DataProvider('existing_policy_provider')]
     public function test_get_result_existing_policy_prefixes(string $env, string $expectedenv): void {
         $result = $this->build_check($env, false, true)->get_result();
 
@@ -210,8 +201,6 @@ final class configascode_check_test extends basic_testcase {
 
     /**
      * Test get_result when the requested policy does not exist.
-     *
-     * @covers \tool_configascode\check\configascode_check::get_result
      */
     public function test_get_result_missing_policy(): void {
         $result = $this->build_check('unknownenv', false, true)->get_result();
@@ -238,8 +227,6 @@ final class configascode_check_test extends basic_testcase {
 
     /**
      * Test get_result when config.php is missing the bootstrap line.
-     *
-     * @covers \tool_configascode\check\configascode_check::get_result
      */
     public function test_get_result_missing_config_bootstrap(): void {
         $result = $this->build_check('prod001', false, false)->get_result();
@@ -266,8 +253,6 @@ final class configascode_check_test extends basic_testcase {
 
     /**
      * Test get_result includes the sync hash status when the policy DB is out of date.
-     *
-     * @covers \tool_configascode\check\configascode_check::get_result
      */
     public function test_get_result_hash_sync_pending(): void {
         $check = new testable_configascode_check();
@@ -285,8 +270,6 @@ final class configascode_check_test extends basic_testcase {
 
     /**
      * Test get_result includes the sync hash status when the policy DB is up to date.
-     *
-     * @covers \tool_configascode\check\configascode_check::get_result
      */
     public function test_get_result_hash_sync_in_sync(): void {
         $check = new testable_configascode_check();
@@ -304,8 +287,6 @@ final class configascode_check_test extends basic_testcase {
 
     /**
      * Test get_result shows the timestamp fallback when no policy sync time is stored.
-     *
-     * @covers \tool_configascode\check\configascode_check::get_result
      */
     public function test_get_result_hash_sync_time_not_set(): void {
         $check = new testable_configascode_check();
@@ -322,10 +303,6 @@ final class configascode_check_test extends basic_testcase {
 
     /**
      * Test the real protected environment helpers on the check class.
-     *
-     * @covers \tool_configascode\check\configascode_check::get_original_environment
-     * @covers \tool_configascode\check\configascode_check::get_policy_path_for_environment
-     * @covers \tool_configascode\check\configascode_check::is_testing_environment
      */
     public function test_real_environment_helpers(): void {
         $check = new testable_configascode_check();
@@ -367,8 +344,6 @@ final class configascode_check_test extends basic_testcase {
      *
      * Requires the test site's config.php to include applypolicy.php; the CI workflow adds it with
      * moodle-plugin-ci add-config.
-     *
-     * @covers \tool_configascode\check\configascode_check::has_config_bootstrap
      */
     public function test_has_config_bootstrap(): void {
         $this->assertTrue(defined('PHPUNIT_TEST') && PHPUNIT_TEST);
