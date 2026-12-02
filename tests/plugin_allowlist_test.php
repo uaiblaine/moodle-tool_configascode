@@ -26,19 +26,22 @@
 namespace tool_configascode;
 
 use basic_testcase;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\Group;
+
+defined('MOODLE_INTERNAL') || die();
+
+require_once(__DIR__ . '/fixtures/testable_plugin_allowlist.php');
 
 /**
  * Unit tests for plugin allowlist parsing.
- *
- * @covers \tool_configascode\plugin_allowlist
- * @group tool
- * @group tool_configascode
  */
+#[CoversClass(\tool_configascode\plugin_allowlist::class)]
+#[Group('tool')]
+#[Group('tool_configascode')]
 final class plugin_allowlist_test extends basic_testcase {
     /**
      * Test allowlist entries are grouped by plugin type and deduplicated.
-     *
-     * @covers \tool_configascode\plugin_allowlist::parse
      */
     public function test_parse_groups_and_deduplicates_components(): void {
         $allowlist = plugin_allowlist::parse(" mod_scorm\nmod_quiz\nfilter_activitynames\nmod_scorm\n");
@@ -56,8 +59,6 @@ final class plugin_allowlist_test extends basic_testcase {
 
     /**
      * Test invalid entries are not included in the parsed allowlist.
-     *
-     * @covers \tool_configascode\plugin_allowlist::parse
      */
     public function test_parse_ignores_invalid_entries(): void {
         $allowlist = plugin_allowlist::parse("quiz\nnotatype_example\nmod_invalid_name\nmod_forum");
@@ -71,8 +72,6 @@ final class plugin_allowlist_test extends basic_testcase {
 
     /**
      * Test plugin type wildcards are grouped and deduplicated.
-     *
-     * @covers \tool_configascode\plugin_allowlist::parse
      */
     public function test_parse_accepts_plugin_type_wildcards(): void {
         $allowlist = plugin_allowlist::parse(" mod_*\nmod_forum\nmod_*\n\nfilter_*");
@@ -90,8 +89,6 @@ final class plugin_allowlist_test extends basic_testcase {
 
     /**
      * Test malformed and unknown plugin type wildcards are ignored.
-     *
-     * @covers \tool_configascode\plugin_allowlist::parse
      */
     public function test_parse_ignores_invalid_plugin_type_wildcards(): void {
         $allowlist = plugin_allowlist::parse("*_forum\nmod_*_extra\n*\nunknown_*");
@@ -101,8 +98,6 @@ final class plugin_allowlist_test extends basic_testcase {
 
     /**
      * Test the helper that decides the final state prefers denylist entries over allowlist entries.
-     *
-     * @covers \tool_configascode\plugin_allowlist::resolve_desired_plugin_state
      */
     public function test_resolve_desired_plugin_state_prefers_denylist_over_allowlist(): void {
         $this->assertSame(0, testable_plugin_allowlist::expose_resolve_desired_plugin_state(
@@ -127,8 +122,6 @@ final class plugin_allowlist_test extends basic_testcase {
 
     /**
      * Test denylist entries reject wildcards while allowing exact plugin names.
-     *
-     * @covers \tool_configascode\plugin_allowlist::parse_denylist
      */
     public function test_parse_denylist_rejects_wildcards(): void {
         $denylist = plugin_allowlist::parse_denylist(" mod_scorm\nmod_*\nmod_quiz\nfilter_activitynames\nmod_scorm\n");
@@ -142,5 +135,15 @@ final class plugin_allowlist_test extends basic_testcase {
                 'activitynames' => true,
             ],
         ], $denylist);
+    }
+
+    /**
+     * A wildcard for a type that decides who can log in or call the site is refused; other types keep theirs.
+     */
+    public function test_parse_refuses_wildcards_for_auth_and_webservice(): void {
+        $this->assertSame(
+            ['mod' => ['*' => true], 'auth' => ['manual' => true]],
+            plugin_allowlist::parse("auth_*\nwebservice_*\nmod_*\nauth_manual")
+        );
     }
 }

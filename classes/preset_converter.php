@@ -78,12 +78,13 @@ class preset_converter {
     /**
      * Normalize source file path.
      *
-     * Handles both absolute and relative paths. For relative paths, attempts to resolve
-     * relative to the Moodle root directory.
+     * A path readable as given (absolute, or relative to the current directory) is returned with its separators
+     * normalised; any other relative path is resolved against $moodleroot. The result may still be unreadable:
+     * validate() reports that.
      *
      * @param string $sourceinput Raw source file path from CLI argument.
      * @param string $moodleroot Moodle root directory path.
-     * @return string Normalized absolute path.
+     * @return string Path to read the preset from.
      */
     public static function normalize_source_path(string $sourceinput, string $moodleroot): string {
         $sourcefile = $sourceinput;
@@ -91,10 +92,9 @@ class preset_converter {
         // Normalize directory separators for current OS.
         $sourcefile = str_replace(['\\', '/'], DIRECTORY_SEPARATOR, $sourcefile);
 
-        // Dedupe consecutive separators.
+        // Collapse doubled separators.
         $sourcefile = str_replace(DIRECTORY_SEPARATOR . DIRECTORY_SEPARATOR, DIRECTORY_SEPARATOR, $sourcefile);
 
-        // If file is readable as-is, return it.
         if (is_readable($sourcefile)) {
             return $sourcefile;
         }
@@ -104,7 +104,6 @@ class preset_converter {
             return $sourcefile;
         }
 
-        // Path is relative, try to resolve it relative to Moodle root.
         $sourcefile = ltrim($sourceinput, DIRECTORY_SEPARATOR);
         $sourcefile = str_replace(['\\', '/'], DIRECTORY_SEPARATOR, $sourcefile);
         $sourcefile = $moodleroot . DIRECTORY_SEPARATOR . $sourcefile;
@@ -118,7 +117,6 @@ class preset_converter {
      * @return array Associative array with 'valid' (bool) and 'error' (string|null).
      */
     public function validate(): array {
-        // Check source file exists and is readable.
         if (!is_readable($this->sourcefile)) {
             return [
                 'valid' => false,
@@ -126,7 +124,6 @@ class preset_converter {
             ];
         }
 
-        // Check environment is not empty.
         if (empty($this->environment)) {
             return [
                 'valid' => false,
@@ -134,7 +131,14 @@ class preset_converter {
             ];
         }
 
-        // Check target file doesn't already exist (unless replace is enabled).
+        // Every policy includes common.php: generating it would replace what all of them share.
+        if (strtolower($this->environment) === 'common' || basename($this->targetfile) === 'common.php') {
+            return [
+                'valid' => false,
+                'error' => 'The common policy is shared by every environment and cannot be generated from a preset.',
+            ];
+        }
+
         if (file_exists($this->targetfile) && !$this->replace) {
             return [
                 'valid' => false,
@@ -148,46 +152,129 @@ class preset_converter {
     /**
      * Execute the conversion.
      *
-     * @return array Associative array with 'success' (bool), 'message' (string), and 'file' (string|null).
+     * The policy is written to a temporary file beside the target, readable by owner and group only
+     * (the target's own group and mode when it exists), and renamed over the target, so a request never
+     * includes a half-written policy.
+     *
+     * @return array Associative array with 'success' (bool), 'message' (string), 'file' (string|null),
+     *     'skipped' (string[], what the preset held that the policy does not) and 'warnings' (string[], what
+     *     the administrator should check about the file's ownership).
      */
     public function convert(): array {
-        // Validate first.
         $validation = $this->validate();
         if (!$validation['valid']) {
             return [
                 'success' => false,
                 'message' => $validation['error'],
                 'file' => null,
+                'skipped' => [],
+                'warnings' => [],
             ];
         }
 
         try {
-            // Create helper and generate policy content.
             $helper = new presetshelper($this->sourcefile);
             $policy = $helper->get_policy_content();
 
-            // Write to target file.
-            if (file_put_contents($this->targetfile, $policy) === false) {
+            $warnings = self::write_atomically($this->targetfile, $policy);
+            if ($warnings === null) {
                 return [
                     'success' => false,
                     'message' => "Failed to write the policy file to: {$this->targetfile}",
                     'file' => null,
+                    'skipped' => $helper->get_messages(),
+                    'warnings' => [],
                 ];
             }
 
-            // Generate success message.
             $action = $this->replace ? 'replaced' : 'created';
             return [
                 'success' => true,
                 'message' => "The policy file has been {$action} at: {$this->targetfile}",
                 'file' => $this->targetfile,
+                'skipped' => $helper->get_messages(),
+                'warnings' => $warnings,
             ];
         } catch (\Exception $e) {
             return [
                 'success' => false,
                 'message' => 'Conversion error: ' . $e->getMessage(),
                 'file' => null,
+                'skipped' => [],
+                'warnings' => [],
             ];
         }
+    }
+
+    /**
+     * Writes a file through a temporary file in the same directory and a rename.
+     *
+     * The temporary file is created under umask 0137, so it is never readable by others, even for an instant.
+     * When the target exists its group and permission bits are copied onto the temporary file before the
+     * rename (the web server's group must keep reading the policy); otherwise the file is 0640. A failure of
+     * the copy does not stop the write: it is reported in the warnings.
+     *
+     * @param string $target Target path.
+     * @param string $content File content.
+     * @return ?string[] Null when the write failed (the temporary file is removed), else the warnings:
+     *     what could not be carried over, and a reminder that the web server's user must read the file.
+     */
+    private static function write_atomically(string $target, string $content): ?array {
+        $temporary = dirname($target) . DIRECTORY_SEPARATOR . '.' . basename($target) . '.' . bin2hex(random_bytes(6)) . '.tmp';
+        $warnings = [];
+        $previousumask = umask(0137);
+        try {
+            $written = file_put_contents($temporary, $content, LOCK_EX) === strlen($content);
+            if ($written) {
+                $warnings = static::copy_target_ownership($target, $temporary);
+                $written = rename($temporary, $target);
+            }
+        } finally {
+            umask($previousumask);
+        }
+        if (!$written) {
+            if (file_exists($temporary)) {
+                unlink($temporary);
+            }
+            return null;
+        }
+        if (!is_readable($target)) {
+            $warnings[] = "The process cannot read {$target} itself.";
+        }
+        $warnings[] = "Check that the web server user can read {$target}: it is readable by its owner and group only.";
+        return $warnings;
+    }
+
+    /**
+     * Gives the temporary file the group and permission bits of the file it will replace.
+     *
+     * @param string $target The file about to be replaced.
+     * @param string $temporary The temporary file.
+     * @return string[] Warnings for what could not be copied; none when the target does not exist yet.
+     */
+    protected static function copy_target_ownership(string $target, string $temporary): array {
+        $warnings = [];
+        $stat = @stat($target);
+        if ($stat === false) {
+            return $warnings;
+        }
+        if (!static::change_group($temporary, $stat['gid'])) {
+            $warnings[] = "The group of {$target} could not be kept.";
+        }
+        if (!@chmod($temporary, $stat['mode'] & 0777)) {
+            $warnings[] = "The permissions of {$target} could not be kept.";
+        }
+        return $warnings;
+    }
+
+    /**
+     * Gives a file another group; a seam so a test can see the group asked for without a second group.
+     *
+     * @param string $path File to change.
+     * @param int $gid Group id to give it.
+     * @return bool Whether the group was changed.
+     */
+    protected static function change_group(string $path, int $gid): bool {
+        return @chgrp($path, $gid);
     }
 }

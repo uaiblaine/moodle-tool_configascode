@@ -17,14 +17,14 @@
 {{!
     @template tool_configascode/configascode_check
 
-    This template renders the response for the secure config check.
+    Details of the tool_configascode status check, rendered by configascode_check::get_result().
 
     Example context (json):
     {
         "env": "PROD001",
         "normalisedenv": "prod",
         "bootstrapexists": true,
-        "policypath": "admin/tool/configascode/policies/prod.php",
+        "policypath": "admin/tool/configascode/policy/prod.php",
         "policyfileexists": true,
         "istesting": false,
         "currenthash": "abc123",
@@ -32,10 +32,12 @@
         "storedtime": 1713350400,
         "hashmatches": true,
         "synctaskenabled": true,
-        "synclogsurl": "http://localhost/admin/tasklogs.php?filter=%5Ctool_configascode%5Ctask%5Csync_policy_task"
+        "synclogsurl": "http://localhost/admin/tasklogs.php?filter=%5Ctool_configascode%5Ctask%5Csync_policy_task",
+        "storedenv": "prod",
+        "envmatches": true
     }
 }}
-<div class="tool-lockdown-config-check"
+<div class="tool_configascode-check"
      data-env="{{env}}"
      data-normalisedenv="{{normalisedenv}}"
      data-testing="{{#istesting}}yes{{/istesting}}{{^istesting}}no{{/istesting}}"
@@ -47,13 +49,17 @@
      data-policy-sync-time="{{storedtime}}"
      data-hash-matches="{{#hashmatches}}yes{{/hashmatches}}{{^hashmatches}}no{{/hashmatches}}"
      data-sync-task-enabled="{{#synctaskenabled}}yes{{/synctaskenabled}}{{^synctaskenabled}}no{{/synctaskenabled}}"
-     data-synclogsurl="{{synclogsurl}}">
+     data-synclogsurl="{{synclogsurl}}"
+     data-stored-env="{{storedenv}}"
+     data-env-matches="{{#envmatches}}yes{{/envmatches}}{{^envmatches}}no{{/envmatches}}">
     <h4>{{#str}}checkconfigascode_environment, tool_configascode{{/str}}</h4>
     <p>
         {{#istesting}}{{#str}}checkconfigascode_testingenvironment, tool_configascode{{/str}}{{/istesting}}{{^istesting}}{{env}}{{/istesting}}
     </p>
     <h4>{{#str}}checkconfigascode_normalisedenvironment, tool_configascode{{/str}}</h4>
     <p>{{normalisedenv}}</p>
+    <h4>{{#str}}checkconfigascode_storedenvironment, tool_configascode{{/str}}</h4>
+    <p>{{#storedenv}}{{storedenv}}{{/storedenv}}{{^storedenv}}{{#str}}checkconfigascode_environmentnotset, tool_configascode{{/str}}{{/storedenv}}</p>
     <h4>{{#str}}checkconfigascode_policybootstrap, tool_configascode{{/str}}</h4>
     <p>
         {{#bootstrapexists}}{{#str}}yes{{/str}}{{/bootstrapexists}}{{^bootstrapexists}}{{#str}}no{{/str}}{{/bootstrapexists}}

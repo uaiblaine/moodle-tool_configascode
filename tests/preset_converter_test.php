@@ -26,6 +26,8 @@
 namespace tool_configascode;
 
 use basic_testcase;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\Group;
 
 /**
  * Tests for preset_converter class.
@@ -34,9 +36,10 @@ use basic_testcase;
  * @copyright   2026 Martin Holden
  * @author      Martin Holden <8504612+martinholden@users.noreply.github.com>
  * @license     http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
- * @group tool
- * @group tool_configascode
  */
+#[CoversClass(\tool_configascode\preset_converter::class)]
+#[Group('tool')]
+#[Group('tool_configascode')]
 final class preset_converter_test extends basic_testcase {
     /** @var string Temporary directory for test files. */
     private string $tempdir;
@@ -48,7 +51,7 @@ final class preset_converter_test extends basic_testcase {
      */
     protected function setUp(): void {
         parent::setUp();
-        $this->tempdir = sys_get_temp_dir() . '/lockdown_test_' . uniqid();
+        $this->tempdir = sys_get_temp_dir() . '/configascode_test_' . uniqid();
         mkdir($this->tempdir, 0777, true);
     }
 
@@ -116,7 +119,6 @@ final class preset_converter_test extends basic_testcase {
     /**
      * Test normalize_source_path with an absolute path.
      *
-     * @covers \tool_configascode\preset_converter::normalize_source_path
      * @return void
      */
     public function test_normalize_source_path_absolute(): void {
@@ -129,14 +131,12 @@ final class preset_converter_test extends basic_testcase {
     /**
      * Test normalize_source_path with a relative path.
      *
-     * @covers \tool_configascode\preset_converter::normalize_source_path
      * @return void
      */
     public function test_normalize_source_path_relative(): void {
         $moodleroot = $this->tempdir;
         $relpath = 'presets/test.xml';
 
-        // Create the file so the normalization can find it.
         mkdir("$moodleroot/presets", 0777, true);
         file_put_contents("$moodleroot/presets/test.xml", '<preset/>');
 
@@ -149,14 +149,12 @@ final class preset_converter_test extends basic_testcase {
     /**
      * Test normalize_source_path with backslash path separators.
      *
-     * @covers \tool_configascode\preset_converter::normalize_source_path
      * @return void
      */
     public function test_normalize_source_path_normalize_separators(): void {
         $input = 'presets\\test.xml';
         $moodleroot = $this->tempdir;
 
-        // Create the file.
         mkdir("$moodleroot/presets", 0777, true);
         file_put_contents("$moodleroot/presets/test.xml", '<preset/>');
 
@@ -168,7 +166,6 @@ final class preset_converter_test extends basic_testcase {
     /**
      * Test validate with missing source file.
      *
-     * @covers \tool_configascode\preset_converter::validate
      * @return void
      */
     public function test_validate_missing_source_file(): void {
@@ -182,7 +179,6 @@ final class preset_converter_test extends basic_testcase {
     /**
      * Test validate with empty environment.
      *
-     * @covers \tool_configascode\preset_converter::validate
      * @return void
      */
     public function test_validate_empty_environment(): void {
@@ -198,7 +194,6 @@ final class preset_converter_test extends basic_testcase {
     /**
      * Test validate with existing target file and replace disabled.
      *
-     * @covers \tool_configascode\preset_converter::validate
      * @return void
      */
     public function test_validate_target_exists_no_replace(): void {
@@ -215,7 +210,6 @@ final class preset_converter_test extends basic_testcase {
     /**
      * Test validate with existing target file but replace enabled.
      *
-     * @covers \tool_configascode\preset_converter::validate
      * @return void
      */
     public function test_validate_target_exists_with_replace(): void {
@@ -232,7 +226,6 @@ final class preset_converter_test extends basic_testcase {
     /**
      * Test validate with valid parameters.
      *
-     * @covers \tool_configascode\preset_converter::validate
      * @return void
      */
     public function test_validate_success(): void {
@@ -249,7 +242,6 @@ final class preset_converter_test extends basic_testcase {
     /**
      * Test convert with validation failure.
      *
-     * @covers \tool_configascode\preset_converter::convert
      * @return void
      */
     public function test_convert_validation_failure(): void {
@@ -264,7 +256,6 @@ final class preset_converter_test extends basic_testcase {
     /**
      * Test convert with valid preset file.
      *
-     * @covers \tool_configascode\preset_converter::convert
      * @return void
      */
     public function test_convert_success(): void {
@@ -294,7 +285,6 @@ final class preset_converter_test extends basic_testcase {
     /**
      * Test convert with replace enabled.
      *
-     * @covers \tool_configascode\preset_converter::convert
      * @return void
      */
     public function test_convert_success_with_replace(): void {
@@ -327,7 +317,6 @@ final class preset_converter_test extends basic_testcase {
     /**
      * Invalid XML, empty files, and whitespace-only files must not create a policy.
      *
-     * @covers \tool_configascode\preset_converter::convert
      * @return void
      */
     public function test_convert_invalid_xml_and_empty_files_do_not_create_target(): void {
@@ -359,7 +348,6 @@ final class preset_converter_test extends basic_testcase {
     /**
      * Invalid XML and empty files must not replace an existing policy.
      *
-     * @covers \tool_configascode\preset_converter::convert
      * @return void
      */
     public function test_convert_invalid_xml_and_empty_files_do_not_replace_target(): void {
@@ -386,7 +374,6 @@ final class preset_converter_test extends basic_testcase {
     /**
      * A well-formed preset without settings relevant to this helper converts successfully.
      *
-     * @covers \tool_configascode\preset_converter::convert
      * @return void
      */
     public function test_convert_valid_preset_without_relevant_settings(): void {
@@ -407,23 +394,26 @@ final class preset_converter_test extends basic_testcase {
     }
 
     /**
-     * Test constructor stores parameters correctly.
+     * Test the constructor keeps the source, environment, target and replace flag that validate() reads.
      *
-     * @covers \tool_configascode\preset_converter::__construct
      * @return void
      */
     public function test_constructor(): void {
-        $source = '/path/to/source.xml';
-        $target = '/path/to/target.xml';
-        $converter = new preset_converter($source, 'PROD', $target, true);
+        $source = $this->create_temp_file('source.xml', '<?xml version="1.0"?><PRESET></PRESET>');
+        $target = $this->create_temp_file('existing.php', '<?php');
 
-        $this->assertInstanceOf(preset_converter::class, $converter);
+        $kept = (new preset_converter($source, 'PROD', $target))->validate();
+        $this->assertFalse($kept['valid']);
+        $this->assertSame("The policy file for the environment 'PROD' already exists at: {$target}", $kept['error']);
+
+        $this->assertTrue((new preset_converter($source, 'PROD', $target, true))->validate()['valid']);
+        $missing = (new preset_converter($this->tempdir . '/missing.xml', 'PROD', $target, true))->validate();
+        $this->assertStringContainsString('missing.xml', $missing['error']);
     }
 
     /**
      * Test normalize_source_path with absolute path that is already readable.
      *
-     * @covers \tool_configascode\preset_converter::normalize_source_path
      * @return void
      */
     public function test_normalize_source_path_absolute_readable(): void {
@@ -439,11 +429,9 @@ final class preset_converter_test extends basic_testcase {
     /**
      * Test normalize_source_path with relative path that becomes readable.
      *
-     * @covers \tool_configascode\preset_converter::normalize_source_path
      * @return void
      */
     public function test_normalize_source_path_relative_becomes_readable(): void {
-        // Create file structure: tempdir/subdir/file.xml.
         $this->create_temp_file('subdir/source.xml', '<preset/>');
 
         $result = preset_converter::normalize_source_path('subdir/source.xml', $this->tempdir);
@@ -455,7 +443,6 @@ final class preset_converter_test extends basic_testcase {
     /**
      * Test convert with multiple successful conversions (idempotency).
      *
-     * @covers \tool_configascode\preset_converter::convert
      * @return void
      */
     public function test_convert_idempotent_with_replace(): void {
@@ -489,9 +476,8 @@ final class preset_converter_test extends basic_testcase {
     }
 
     /**
-     * Test convert returns correct environment in success message.
+     * Test convert's success message names the action and the target path; it does not name the environment.
      *
-     * @covers \tool_configascode\preset_converter::convert
      * @return void
      */
     public function test_convert_success_message_includes_environment(): void {
@@ -521,7 +507,6 @@ final class preset_converter_test extends basic_testcase {
      *
      * Creates a directory at the target location to force file_put_contents to fail.
      *
-     * @covers \tool_configascode\preset_converter::convert
      * @return void
      */
     public function test_convert_write_failure_target_is_directory(): void {
@@ -536,9 +521,7 @@ final class preset_converter_test extends basic_testcase {
   </ADMIN_SETTINGS>
 </PRESET>');
 
-        // Create a directory where the file should be written.
-        // file_put_contents will fail when trying to write to a directory.
-        // Use replace=true to bypass validation which checks file_exists() (true for dirs).
+        // Use replace=true: validate() rejects an existing target, and file_exists() is true for a directory.
         $target = "$this->tempdir/target_is_dir";
         mkdir($target, 0777, true);
 
@@ -566,7 +549,6 @@ final class preset_converter_test extends basic_testcase {
      * A readable directory passes the converter's readability validation, but is
      * rejected by presetshelper as a non-file when the conversion starts.
      *
-     * @covers \tool_configascode\preset_converter::convert
      * @return void
      */
     public function test_convert_catches_preset_loading_exception(): void {

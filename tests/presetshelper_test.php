@@ -23,7 +23,7 @@
  * @license     http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-// We disable the warning for invalid tags in commments so we can add
+// We disable the warning for invalid tags in comments so we can add
 // phpmd @SuppressWarnings tags to the docblocks without triggering a warning
 // in the Moodle codebase which does not use those tags.
 // phpcs:disable moodle.Commenting.ValidTags.Invalid
@@ -32,6 +32,8 @@ namespace tool_configascode;
 
 use basic_testcase;
 use moodle_exception;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\Group;
 
 defined('MOODLE_INTERNAL') || die();
 require_once(__DIR__ . '/fixtures/testable_presetshelper_unreadable.php');
@@ -39,33 +41,29 @@ require_once(__DIR__ . '/fixtures/testable_presetshelper_cached.php');
 require_once(__DIR__ . '/fixtures/testable_presetshelper_exposed.php');
 
 /**
- * Functional test for tool_configascode helper class.
+ * Functional test for the tool_configascode presetshelper class.
  *
- * Note: execution may take many minutes especially on slower servers.
- *
- * PHP UNIT GROUPS:
- *
- * @group tool
- * @group tool_configascode
  * @SuppressWarnings(PHPMD.TooManyPublicMethods)
  */
+#[CoversClass(\tool_configascode\presetshelper::class)]
+#[Group('tool')]
+#[Group('tool_configascode')]
 final class presetshelper_test extends basic_testcase {
     /**
-     * Ensures the helper stores the preset path on construction.
+     * Ensures the helper can be constructed with a preset path.
      *
-     * @covers \tool_configascode\presetshelper::__construct
      * @return void
      */
     public function test_construct(): void {
         $helper = new presetshelper(__DIR__ . '/fixtures/import_settings.xml');
 
-        $this->assertInstanceOf(presetshelper::class, $helper);
+        $this->assertTrue(isset($helper->load_preset()->ADMIN_SETTINGS[0]));
+        $this->assertStringContainsString(' * Source preset: import_settings.xml', $helper->get_policy_content());
     }
 
     /**
      * Ensures a preset XML file is converted into a policy PHP file containing the admin settings.
      *
-     * @covers \tool_configascode\presetshelper::get_policy_content
      * @return void
      */
     public function test_get_policy_content(): void {
@@ -83,7 +81,6 @@ final class presetshelper_test extends basic_testcase {
     /**
      * Ensures boolean, string, and nested plugin names are exported correctly.
      *
-     * @covers \tool_configascode\presetshelper::get_policy_content
      * @return void
      */
     public function test_get_policy_content_formats_values(): void {
@@ -99,7 +96,6 @@ final class presetshelper_test extends basic_testcase {
     /**
      * Ensures the raw file reader returns the file contents.
      *
-     * @covers \tool_configascode\presetshelper::read_preset_file
      * @return void
      */
     public function test_read_preset_file(): void {
@@ -114,7 +110,6 @@ final class presetshelper_test extends basic_testcase {
     /**
      * Ensures value formatting handles numbers, booleans, and strings.
      *
-     * @covers \tool_configascode\presetshelper::format_value
      * @return void
      */
     public function test_format_value(): void {
@@ -124,19 +119,22 @@ final class presetshelper_test extends basic_testcase {
         $this->assertSame('true', $helper->expose_format_value('TRUE'));
         $this->assertSame('false', $helper->expose_format_value('False'));
         $this->assertSame("'hello world'", $helper->expose_format_value('hello world'));
+        $this->assertSame('-3', $helper->expose_format_value('-3'));
+        $this->assertSame('0', $helper->expose_format_value('0'));
+        $this->assertSame("'010'", $helper->expose_format_value('010'));
+        $this->assertSame("'08'", $helper->expose_format_value('08'));
+        $this->assertSame("'1.5'", $helper->expose_format_value('1.5'));
+        $this->assertSame("'it\\'s'", $helper->expose_format_value("it's"));
     }
 
     /**
      * Ensures the denylist parser filters invalid plugin types, unsupported plugin types,
      * enabled plugins, and invalid names while keeping valid disabled plugins.
      *
-     * @covers \tool_configascode\presetshelper::build_plugin_denylist
      * @return void
      */
     public function test_build_plugin_denylist_filters_valid_and_invalid_entries(): void {
-        // Create a mock XML structure with various plugin entries.
-        // We use MOD as valid type that can be disabled, THEME as valid type that cannot be disabled,
-        // and BADTYPE as an invalid type.
+        // MOD supports disabling, THEME does not, and BADTYPE is not a plugin type.
         $xml = simplexml_load_string(
             '<?xml version="1.0"?>
             <PRESET>
@@ -162,25 +160,8 @@ final class presetshelper_test extends basic_testcase {
     }
 
     /**
-     * Ensures string literals escape newline, quote, carriage return, and backslash characters.
-     *
-     * @covers \tool_configascode\presetshelper::format_string_literal
-     * @return void
-     */
-    public function test_format_string_literal_escapes_special_characters(): void {
-        $helper = new testable_presetshelper_exposed(__DIR__ . '/fixtures/import_settings.xml');
-
-        $value = "line1\n\"quoted\"\r\\slash";
-        $result = $helper->expose_format_string_literal($value);
-
-        $expected = "\"line1\\n\\\"quoted\\\"\\r\\\\slash\"";
-        $this->assertSame($expected, $result);
-    }
-
-    /**
      * Ensures admin settings are appended for both nested plugin paths and top-level config values.
      *
-     * @covers \tool_configascode\presetshelper::append_admin_settings
      * @return void
      */
     public function test_append_admin_settings_handles_nested_and_none_settings(): void {
@@ -212,8 +193,6 @@ final class presetshelper_test extends basic_testcase {
     /**
      * Ensures per-type denylist collection accepts valid disabled plugin entries and rejects invalid ones.
      *
-     * @covers \tool_configascode\presetshelper::collect_denylist_for_type
-     * @covers \tool_configascode\presetshelper::build_deny_component
      * @return void
      */
     public function test_collect_denylist_for_type_and_build_deny_component_cover_all_branches(): void {
@@ -251,7 +230,6 @@ final class presetshelper_test extends basic_testcase {
     /**
      * Ensures admin settings without a root admin-settings node or a settings block are skipped cleanly.
      *
-     * @covers \tool_configascode\presetshelper::append_admin_settings
      * @return void
      */
     public function test_append_admin_settings_skips_missing_admin_node_and_empty_settings_blocks(): void {
@@ -283,8 +261,6 @@ final class presetshelper_test extends basic_testcase {
     /**
      * Ensures denylist appending and per-type collection skip empty and invalid plugin-type cases.
      *
-     * @covers \tool_configascode\presetshelper::append_denylist_settings
-     * @covers \tool_configascode\presetshelper::collect_denylist_for_type
      * @return void
      */
     public function test_append_denylist_settings_and_collect_denylist_for_type_skip_empty_and_unknown_types(): void {
@@ -308,8 +284,6 @@ final class presetshelper_test extends basic_testcase {
     /**
      * Ensures the policy header and denylist list generation remain stable for generated policy files.
      *
-     * @covers \tool_configascode\presetshelper::build_policy_header
-     * @covers \tool_configascode\presetshelper::append_denylist_settings
      * @return void
      */
     public function test_build_policy_header_and_denylist_block_are_generated(): void {
@@ -325,25 +299,19 @@ final class presetshelper_test extends basic_testcase {
             </PRESET>'
         );
 
-        // Get the policy header and check that it contains the expected lines.
         $headerarray = $helper->expose_build_policy_header();
-        // Check that the header array exists and is not empty.
         $this->assertIsArray($headerarray);
         $this->assertNotEmpty($headerarray);
 
-        // The $header is an array of lines, convert it to a string for easier assertions.
         $headerstring = implode("\n", $headerarray);
 
         $this->assertStringContainsString('<?php', $headerstring);
         $this->assertStringContainsString('require_once', $headerstring);
 
-        // Get the denylist lines for the policy and check that it contains the expected lines.
         $denylistarray = $helper->expose_append_denylist_settings($xml, []);
-        // Check that the denylist array exists and is not empty.
         $this->assertIsArray($denylistarray);
         $this->assertNotEmpty($denylistarray);
 
-        // The $denylist is an array of lines, convert it to a string for easier assertions.
         $denyliststring = implode("\n", $denylistarray);
 
         $this->assertStringContainsString(
@@ -355,7 +323,6 @@ final class presetshelper_test extends basic_testcase {
     /**
      * Ensures the denylist builder returns an empty list when the preset has no PLUGINS section.
      *
-     * @covers \tool_configascode\presetshelper::build_plugin_denylist
      * @return void
      */
     public function test_build_plugin_denylist_returns_empty_array_when_plugins_section_missing(): void {
@@ -369,13 +336,10 @@ final class presetshelper_test extends basic_testcase {
     /**
      * Ensures unsupported plugin types are ignored when calculating the denylist.
      *
-     * @covers \tool_configascode\presetshelper::build_plugin_denylist
      * @return void
      */
     public function test_build_plugin_denylist_ignores_unsupported_plugin_types(): void {
-        // Create a mock XML structure with various plugin entries.
-        // We use THEME as valid type that cannot be disabled,
-        // and BADTYPE as an invalid type.
+        // THEME does not support disabling and BADTYPE is not a plugin type.
         $xml = simplexml_load_string(
             '<?xml version="1.0"?>
             <PRESET>
@@ -398,13 +362,10 @@ final class presetshelper_test extends basic_testcase {
     /**
      * Ensures duplicate case-variant plugin names are de-duped in the denylist.
      *
-     * @covers \tool_configascode\presetshelper::build_plugin_denylist
      * @return void
      */
     public function test_build_plugin_denylist_dedupes_duplicate_case_variants(): void {
-        // Create a mock XML structure with various plugin entries.
-        // We use MOD as valid type that can be disabled,
-        // and mix cases to ensure the denylist is case-insensitive and de-dupes duplicates.
+        // CHAT and chat name the same plugin; DATA is enabled and must stay off the denylist.
         $xml = simplexml_load_string(
             '<?xml version="1.0"?>
             <PRESET>
@@ -426,7 +387,6 @@ final class presetshelper_test extends basic_testcase {
     /**
      * Ensures a missing preset file fails with the expected Moodle exception.
      *
-     * @covers \tool_configascode\presetshelper::load_preset
      * @return void
      */
     public function test_load_preset_missing_file(): void {
@@ -441,7 +401,6 @@ final class presetshelper_test extends basic_testcase {
     /**
      * Ensures an unreadable preset file fails with the expected Moodle exception.
      *
-     * @covers \tool_configascode\presetshelper::load_preset
      * @return void
      */
     public function test_load_preset_unreadable_file(): void {
@@ -456,7 +415,6 @@ final class presetshelper_test extends basic_testcase {
     /**
      * Ensures a loaded preset is cached and reused on repeated calls.
      *
-     * @covers \tool_configascode\presetshelper::load_preset
      * @return void
      */
     public function test_load_preset_returns_cached_xml_on_repeat_calls(): void {
@@ -473,7 +431,6 @@ final class presetshelper_test extends basic_testcase {
     /**
      * Ensures admin settings blocks without SETTINGS children are skipped cleanly.
      *
-     * @covers \tool_configascode\presetshelper::get_policy_content
      * @return void
      */
     public function test_get_policy_content_skips_admin_settings_without_settings_node(): void {
@@ -487,8 +444,6 @@ final class presetshelper_test extends basic_testcase {
     /**
      * Ensures disabled plugins in the preset XML are converted into a denylist.
      *
-     * @covers \tool_configascode\presetshelper::load_preset
-     * @covers \tool_configascode\presetshelper::get_policy_content
      * @return void
      */
     public function test_get_policy_content_includes_plugin_denylist_from_plugins_section(): void {
@@ -524,10 +479,8 @@ final class presetshelper_test extends basic_testcase {
     }
 
     /**
-     * Ensures denylist is empty when no plugins listed.
+     * Ensures no denylist block is generated when the preset lists no plugins.
      *
-     * @covers \tool_configascode\presetshelper::load_preset
-     * @covers \tool_configascode\presetshelper::get_policy_content
      * @return void
      */
     public function test_get_policy_content_does_not_include_plugin_denylist_when_no_plugins_listed(): void {
@@ -545,10 +498,8 @@ final class presetshelper_test extends basic_testcase {
     }
 
     /**
-     * Ensures denylist is empty when all plugins enabled.
+     * Ensures no denylist block is generated when every listed plugin is enabled.
      *
-     * @covers \tool_configascode\presetshelper::load_preset
-     * @covers \tool_configascode\presetshelper::get_policy_content
      * @return void
      */
     public function test_get_policy_content_does_not_include_plugin_denylist_when_all_plugins_enabled(): void {
@@ -566,10 +517,8 @@ final class presetshelper_test extends basic_testcase {
     }
 
     /**
-     * Ensures denylist is empty when all plugins non-existent.
+     * Ensures no denylist block is generated when every listed plugin has an unknown plugin type.
      *
-     * @covers \tool_configascode\presetshelper::load_preset
-     * @covers \tool_configascode\presetshelper::get_policy_content
      * @return void
      */
     public function test_get_policy_content_does_not_include_plugin_denylist_when_all_plugins_non_existent(): void {
@@ -589,8 +538,6 @@ final class presetshelper_test extends basic_testcase {
     /**
      * Ensures malformed XML throws a Moodle exception.
      *
-     * @covers \tool_configascode\presetshelper::load_preset
-     * @covers \tool_configascode\presetshelper::get_policy_content
      * @return void
      */
     public function test_invalid_xml_throws_exception(): void {
@@ -622,7 +569,6 @@ final class presetshelper_test extends basic_testcase {
     /**
      * Ensures empty and whitespace-only files receive the empty-file exception.
      *
-     * @covers \tool_configascode\presetshelper::load_preset
      * @return void
      */
     public function test_load_preset_rejects_empty_and_whitespace_only_files(): void {
@@ -648,10 +594,8 @@ final class presetshelper_test extends basic_testcase {
     }
 
     /**
-     * Ensures well-formed presets with no relevant settings generate an empty policy.
+     * Ensures well-formed presets with no relevant settings generate a policy that sets no $CFG values.
      *
-     * @covers \tool_configascode\presetshelper::load_preset
-     * @covers \tool_configascode\presetshelper::get_policy_content
      * @return void
      */
     public function test_get_policy_content_for_valid_preset_without_relevant_settings(): void {

@@ -15,7 +15,7 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * The tool_configascode CLI script to convert Moodle Admin presets to create policy file.
+ * CLI script that converts a site admin presets XML file into a policy file.
  *
  * @package     tool_configascode
  * @copyright   2026 Martin Holden
@@ -50,7 +50,7 @@ if ($options['help']) {
 Options:
 -h, --help            Print out this help
 -s, --source          The source preset file to convert to a policy file, absolute path or relative to the Moodle root directory.
--e, --env             The environment for the policy file.
+-e, --env             The environment for the policy file (not 'common', which every policy includes).
 -r, --replace         Replace the existing policy file with the new one.
 Example:
 sudo -u www-data /usr/bin/php admin/tool/configascode/cli/convertpresets.php --source=\"/path/to/source.xml\" --env=\"PROD\" \n";
@@ -59,7 +59,7 @@ sudo -u www-data /usr/bin/php admin/tool/configascode/cli/convertpresets.php --s
     exit(0);
 }
 
-cli_heading("Convert Moodle Admin Presets to Lockdown Config Policy File");
+cli_heading(get_string('cli_convertpresets_heading', 'tool_configascode'));
 
 if ($options['source'] == false) {
     cli_error("The --source option is required.", 1);
@@ -68,17 +68,15 @@ if ($options['env'] == false) {
     cli_error("The --env option is required.", 1);
 }
 
-// Normalize the environment and get the target file path.
+// An unsafe or malformed --env value normalises to 'default', so the target is then policy/default.php.
 $environment = tool_configascode\helper::normalise_environment($options['env']);
 $targetfile = $CFG->dirroot . DIRECTORY_SEPARATOR . tool_configascode\helper::get_policy_path($environment);
 
-// Normalize the source file path.
 $sourcefile = tool_configascode\preset_converter::normalize_source_path(
     $options['source'],
     $CFG->dirroot
 );
 
-// Create the converter instance.
 $converter = new tool_configascode\preset_converter(
     $sourcefile,
     $environment,
@@ -86,23 +84,26 @@ $converter = new tool_configascode\preset_converter(
     $options['replace']
 );
 
-// Validate the converter parameters.
 $validation = $converter->validate();
 if (!$validation['valid']) {
     cli_error("Validation error: " . $validation['error'], 1);
 }
 
-// Inform user of the action.
 if (file_exists($targetfile) && $options['replace']) {
     cli_writeln("The existing policy file will be replaced at: $targetfile");
 } else {
     cli_writeln("The policy file for the environment '$environment' will be created at: $targetfile");
 }
 
-// Convert the preset file to a policy file.
 $result = $converter->convert();
+foreach ($result['skipped'] as $skipped) {
+    cli_writeln($skipped);
+}
 if (!$result['success']) {
     cli_error($result['message'], 1);
 }
 
 cli_writeln("✓ " . $result['message']);
+foreach ($result['warnings'] as $warning) {
+    cli_writeln("! " . $warning);
+}

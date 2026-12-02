@@ -27,6 +27,8 @@ namespace tool_configascode;
 
 use advanced_testcase;
 use core_plugin_manager;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\Group;
 
 defined('MOODLE_INTERNAL') || die();
 
@@ -34,16 +36,13 @@ require_once(__DIR__ . '/fixtures/testable_plugin_allowlist.php');
 
 /**
  * Database-backed tests for plugin allowlist enforcement.
- *
- * @covers \tool_configascode\plugin_allowlist
- * @group tool
- * @group tool_configascode
  */
+#[CoversClass(\tool_configascode\plugin_allowlist::class)]
+#[Group('tool')]
+#[Group('tool_configascode')]
 final class plugin_allowlist_db_test extends advanced_testcase {
     /**
      * Test enforcement enables allowlisted modules and disables other modules.
-     *
-     * @covers \tool_configascode\plugin_allowlist::enforce
      */
     public function test_enforce_changes_module_visibility_to_match_allowlist(): void {
         $this->resetAfterTest(true);
@@ -75,11 +74,6 @@ final class plugin_allowlist_db_test extends advanced_testcase {
 
     /**
      * Setting a logger routes enforcement messages to it and null restores the no-op logger.
-     *
-     * @covers \tool_configascode\plugin_allowlist::enforce
-     * @covers \tool_configascode\plugin_allowlist::set_logger
-     * @covers \tool_configascode\plugin_allowlist::log
-     * @covers \tool_configascode\plugin_allowlist::null_logger
      */
     public function test_set_logger_routes_messages_and_null_restores_silence(): void {
         $this->resetAfterTest(true);
@@ -104,16 +98,17 @@ final class plugin_allowlist_db_test extends advanced_testcase {
         $this->assertGreaterThanOrEqual(1, $summary['enabled']);
         $this->assertContains("Enabled plugin 'mod_forum'.", $messages);
 
+        // Enforcement always logs its summary: after set_logger(null) none of it reaches the old logger.
+        $logged = count($messages);
         ob_start();
         plugin_allowlist::enforce();
         $output = ob_get_clean();
         $this->assertSame('', $output);
+        $this->assertCount($logged, $messages);
     }
 
     /**
      * Direct enforcement ignores the task toggle and reports enforcement results only.
-     *
-     * @covers \tool_configascode\plugin_allowlist::enforce
      */
     public function test_enforce_ignores_task_toggle_and_excludes_task_state(): void {
         $this->resetAfterTest(true);
@@ -133,8 +128,6 @@ final class plugin_allowlist_db_test extends advanced_testcase {
 
     /**
      * Test a module wildcard enables all installed modules without disabling any.
-     *
-     * @covers \tool_configascode\plugin_allowlist::enforce
      */
     public function test_enforce_allows_all_installed_modules_for_wildcard(): void {
         $this->resetAfterTest(true);
@@ -155,8 +148,6 @@ final class plugin_allowlist_db_test extends advanced_testcase {
 
     /**
      * Test denylist entries override wildcard allowlist entries.
-     *
-     * @covers \tool_configascode\plugin_allowlist::enforce
      */
     public function test_enforce_denylist_overrides_wildcard_allowlist(): void {
         $this->resetAfterTest(true);
@@ -176,8 +167,6 @@ final class plugin_allowlist_db_test extends advanced_testcase {
 
     /**
      * Test enforcement handles every defensive allowlist path.
-     *
-     * @covers \tool_configascode\plugin_allowlist::enforce
      */
     public function test_enforce_handles_invalid_unsupported_missing_unavailable_and_failed_plugins(): void {
         $this->resetAfterTest(true);
@@ -219,8 +208,6 @@ final class plugin_allowlist_db_test extends advanced_testcase {
 
     /**
      * Test denylist enforcement handles wildcard rejection, unsupported types and deny override branches.
-     *
-     * @covers \tool_configascode\plugin_allowlist::enforce
      */
     public function test_enforce_handles_denylist_invalid_unsupported_missing_unavailable_and_failed_plugins(): void {
         $this->resetAfterTest(true);

@@ -52,16 +52,6 @@ final class testable_presetshelper_exposed extends presetshelper {
     }
 
     /**
-     * Expose the protected string literal formatter.
-     *
-     * @param string $value Raw string value.
-     * @return string Escaped PHP string literal.
-     */
-    public function expose_format_string_literal(string $value): string {
-        return $this->format_string_literal($value);
-    }
-
-    /**
      * Expose the protected raw preset reader.
      *
      * @return string|false File contents or false if unreadable.

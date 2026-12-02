@@ -26,18 +26,14 @@
 defined('MOODLE_INTERNAL') || die();
 
 // The current plugin version (Date: YYYYMMDDXX).
-$plugin->version = 2026110201;
+$plugin->version = 2026120101;
 // The current plugin release, this is human readable version name.
-$plugin->release  = '1.0.1';
-// Requires Moodle 4.5 or later.
-$plugin->requires = 2024100700;
+$plugin->release  = '1.0.1+uai.1';
+// Requires Moodle 5.3 or later.
+$plugin->requires = 2026100500;
+$plugin->supported = [503, 503];
 // Full name of the plugin (used for diagnostics).
 $plugin->component = 'tool_configascode';
 // The maturity level of the plugin.
-// MATURITY_ALPHA - internals can be tested using white box techniques.
-// MATURITY_BETA - feature complete, ready for preview and testing.
-// MATURITY_RC - tested, will be released unless there are fatal bugs.
-// MATURITY_STABLE - ready for production deployment.
 $plugin->maturity = MATURITY_STABLE;
-// Dependency add comments about why module has this dependency.
 $plugin->dependencies = [];

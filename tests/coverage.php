@@ -34,14 +34,10 @@ defined('MOODLE_INTERNAL') || die();
  * @license     http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 return new class extends phpunit_coverage_info {
-    /** @var array The list of folders relative to the plugin root to include in coverage generation
-     * we only use the default includelistfolders so we don't need to add any additional folders here.
-     */
+    /** @var array Extra folders to include in coverage; Moodle's default include list (classes/, lib.php, ...) suffices. */
     protected $includelistfolders = [];
 
-    /** @var array The list of files relative to the plugin root to include in coverage generation
-     * we only use the default includelistfolders so we don't need to add any additional folders here.
-     */
+    /** @var array Extra files to include in coverage; none beyond Moodle's default include list. */
     protected $includelistfiles = [];
 
     /** @var array The list of folders relative to the plugin root to exclude from coverage generation. */
@@ -57,6 +53,7 @@ return new class extends phpunit_coverage_info {
       'version.php',
       'applypolicy.php',
       'settings.php',
+      'cli/acceptenvironment.php',
       'cli/convertpresets.php',
     ];
 };

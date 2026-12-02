@@ -26,25 +26,22 @@
 namespace tool_configascode;
 
 use basic_testcase;
+use PHPUnit\Framework\Attributes\CoversFunction;
+use PHPUnit\Framework\Attributes\CoversNothing;
+use PHPUnit\Framework\Attributes\Group;
 
 defined('MOODLE_INTERNAL') || die();
 require_once(__DIR__ . '/../lib.php');
 
 /**
  * Functional test for tool_configascode
- *
- * Note: execution may take many minutes especially on slower servers.
- *
- * PHP UNIT GROUPS:
- *
- * @group tool
- * @group tool_configascode
  */
+#[CoversFunction('tool_configascode_apply_policy')]
+#[Group('tool')]
+#[Group('tool_configascode')]
 final class policy_test extends basic_testcase {
     /**
      * Test policy is applied when PHPUNIT environment is detected.
-     *
-     * @covers \tool_configascode_apply_policy
      */
     public function test_policy_applied(): void {
         global $CFG;
@@ -68,12 +65,12 @@ final class policy_test extends basic_testcase {
             $this->assertTrue(isset($CFG->phpunit_tool_configascode_testvalue1));
             $this->assertTrue(isset($CFG->phpunit_tool_configascode_testvalue2));
 
-            // Check the values are correct as set in the testing policy file.
-            // Moodle converts true/false to "1"/"0" when stored in config, so we
-            // need to cast to bool to validate the value is correct.
+            // Check the values are correct as set in the testing policy file. The include assigns PHP
+            // booleans; the cast would also accept the "1"/"0" strings the config table stores.
             $this->assertTrue((bool)$CFG->phpunit_tool_configascode_testvalue1);
             $this->assertFalse((bool)$CFG->phpunit_tool_configascode_testvalue2);
         } finally {
+            \tool_configascode\local\declared_policy::reset();
             foreach ($backup as $prop => $value) {
                 if ($value === null) {
                     unset($CFG->$prop);
@@ -86,9 +83,8 @@ final class policy_test extends basic_testcase {
 
     /**
      * Test environment policy settings override common settings and config.php values.
-     *
-     * @coversNothing
      */
+    #[CoversNothing]
     public function test_environment_policy_settings_override_common_and_config(): void {
         global $CFG;
 

@@ -16,7 +16,7 @@
 
 /**
  * The configascode policy, this policy file is used when BEHAT or PHPUNIT_TEST environment is detected,
- * it ensures that no lockdown settings are applied during testing to avoid breaking tests that rely on
+ * it ensures that no site policy settings are applied during testing to avoid breaking tests that rely on
  * default config settings.
  *
  * It does set some $CFG values to allow PHPUNIT and BEHAT tests to validate that the policy file is being loaded

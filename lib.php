@@ -29,57 +29,48 @@
 // phpcs:disable moodle.Commenting.ValidTags.Invalid
 
 /**
- * Applies the environment-specific policy file.
+ * Loads the policy file for the current environment, or policy/default.php when that file does not exist.
  *
- * This resolves the policy path using the same helper logic as the bootstrap entrypoint,
- * loads the matching policy when it exists, and falls back to the default policy otherwise.
+ * Called from config.php through applypolicy.php, before lib/setup.php, so every value the policy sets
+ * becomes a forced setting. The path comes from {@see \tool_configascode\helper::get_policy_path()}. What the
+ * include added to or changed in $CFG is recorded in {@see \tool_configascode\local\declared_policy}, with the
+ * environment and whether default.php stood in for it: the policy synchronisation writes only that.
  *
- * The optional callback exists to make the existence check unit-testable.
- *
- * The optional $forceinclude parameter allows tests to force re-inclusion of the policy file, which is necessary
- * because the policy file is only included once per request by default, and we need to be able to test the policy
- * loading logic multiple times within the same request.
- *
- * PHPMD flags boolean arguments as a possible SRP smell, but this one is intentional:
- * for testing purposes, we need a simple way to force the function to include the policy file
- * again even if it has already been included once, and this boolean flag is the simplest way
- * to achieve that without adding unnecessary complexity to the function signature or implementation.
- *
- * PHPMD flags unused local variables, but we need include $CFG in this function to ensure that the policy
- * files have access to the global config when they are included,
- *
- * @param ?callable $fileexists Optional file existence callback. Defaults to file_exists.
- * @param bool $forceinclude Whether to force re-including the policy file during tests.
- * @return string The policy file that was loaded.
- * @SuppressWarnings(PHPMD.UnusedLocalVariable)
+ * @param ?callable $fileexists File existence check, defaults to file_exists(); a seam for tests.
+ * @param bool $forceinclude Use include instead of require_once, so a test can load a policy again in the same request.
+ * @return string Absolute path of the policy file that was loaded.
  * @SuppressWarnings(PHPMD.BooleanArgumentFlag)
  */
 function tool_configascode_apply_policy(?callable $fileexists = null, bool $forceinclude = false): string {
     global $CFG;
-    // We need to include the global $CFG here so that when we include the policy file,
-    // we have access to the config values within it.
 
     require_once(__DIR__ . '/classes/helper.php');
+    require_once(__DIR__ . '/classes/local/declared_policy.php');
 
     $fileexists ??= 'file_exists';
-    $resolvedpath = \tool_configascode\helper::get_policy_path(null, null, true);
-
-    if ($fileexists($resolvedpath)) {
-        if ($forceinclude) {
-            include($resolvedpath);
-        } else {
-            require_once($resolvedpath);
-        }
-        return $resolvedpath;
+    $rawenv = getenv('ENV');
+    $rawenv = ($rawenv === false) ? null : $rawenv;
+    $resolvedpath = \tool_configascode\helper::get_policy_path($rawenv, null, true);
+    $fellback = \tool_configascode\helper::is_fallback_environment($rawenv);
+    if (!$fileexists($resolvedpath)) {
+        $resolvedpath = __DIR__ . '/policy/default.php';
+        $fellback = true;
     }
 
-    $defaultpath = __DIR__ . '/policy/default.php';
+    $before = get_object_vars($CFG);
     if ($forceinclude) {
-        include($defaultpath);
+        include($resolvedpath);
     } else {
-        require_once($defaultpath);
+        require_once($resolvedpath);
     }
-    return $defaultpath;
+    \tool_configascode\local\declared_policy::record(
+        $before,
+        get_object_vars($CFG),
+        \tool_configascode\helper::get_environment($rawenv),
+        $fellback
+    );
+
+    return $resolvedpath;
 }
 
 /**

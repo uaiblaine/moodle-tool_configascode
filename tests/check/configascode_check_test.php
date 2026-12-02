@@ -32,6 +32,9 @@ namespace tool_configascode\check;
 
 use basic_testcase;
 use core\check\result;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 
 defined('MOODLE_INTERNAL') || die();
 
@@ -41,14 +44,11 @@ require_once(__DIR__ . '/../fixtures/testable_configascode_check.php');
 /**
  * Functional test for tool_configascode check class.
  *
- * @covers \tool_configascode\check\configascode_check
- *
- * PHP UNIT GROUPS:
- *
- * @group tool
- * @group tool_configascode
  * @SuppressWarnings(PHPMD.TooManyPublicMethods)
  */
+#[CoversClass(\tool_configascode\check\configascode_check::class)]
+#[Group('tool')]
+#[Group('tool_configascode')]
 final class configascode_check_test extends basic_testcase {
     /**
      * Builds a check test double with the desired state.
@@ -66,8 +66,6 @@ final class configascode_check_test extends basic_testcase {
 
     /**
      * Test get_result in testing mode.
-     *
-     * @covers \tool_configascode\check\configascode_check::get_result
      */
     public function test_get_result_testing_mode(): void {
         $result = $this->build_check('prod001', true, true)->get_result();
@@ -76,10 +74,8 @@ final class configascode_check_test extends basic_testcase {
         $this->assertSame(get_string('policy:istesting', 'tool_configascode'), $result->get_summary());
         $details = $result->get_details();
 
-        // Array of strings we expect to find in the details output,
-        // validating the environment detection and testing mode.
         $expecteddetails = [
-            'class="tool-lockdown-config-check"',
+            'class="tool_configascode-check"',
             'data-env="prod001"',
             'data-normalisedenv="prod"',
             'data-testing="yes"',
@@ -87,7 +83,7 @@ final class configascode_check_test extends basic_testcase {
             'data-policy-file-exists="yes"',
             'data-policy-path="admin/tool/configascode/tests/fixtures/testingpolicy.php"',
             'data-synclogsurl="/admin/tasklogs.php?filter=%5Ctool_configascode%5Ctask%5Csync_policy_task"',
-            'TESTING ENVIRONMENT',
+            'Testing environment',
         ];
 
         foreach ($expecteddetails as $expected) {
@@ -97,8 +93,6 @@ final class configascode_check_test extends basic_testcase {
 
     /**
      * Test get_result when the default policy is active.
-     *
-     * @covers \tool_configascode\check\configascode_check::get_result
      */
     public function test_get_result_default_policy(): void {
         $result = $this->build_check('', false, true)->get_result();
@@ -107,10 +101,8 @@ final class configascode_check_test extends basic_testcase {
         $this->assertSame(get_string('policy:default', 'tool_configascode'), $result->get_summary());
         $details = $result->get_details();
 
-        // Array of strings we expect to find in the details output,
-        // validating the environment detection and testing mode.
         $expecteddetails = [
-            'class="tool-lockdown-config-check"',
+            'class="tool_configascode-check"',
             'data-env=""',
             'data-normalisedenv="default"',
             'data-testing="no"',
@@ -126,22 +118,18 @@ final class configascode_check_test extends basic_testcase {
     }
 
     /**
-     * Test get_result when an explicit default-style environment is supplied.
-     *
-     * @covers \tool_configascode\check\configascode_check::get_result
+     * Test get_result when an explicit default-style environment ('default.' and a suffix) is supplied.
      */
     public function test_get_result_default_style_policy(): void {
-        $result = $this->build_check('default001', false, true)->get_result();
+        $result = $this->build_check('default.eu', false, true)->get_result();
 
         $this->assertSame(result::WARNING, $result->get_status());
         $this->assertSame(get_string('policy:default', 'tool_configascode'), $result->get_summary());
         $details = $result->get_details();
 
-        // Array of strings we expect to find in the details output,
-        // validating the environment detection and testing mode.
         $expecteddetails = [
-            'class="tool-lockdown-config-check"',
-            'data-env="default001"',
+            'class="tool_configascode-check"',
+            'data-env="default.eu"',
             'data-normalisedenv="default"',
             'data-testing="no"',
             'data-config-bootstrap="yes"',
@@ -157,8 +145,6 @@ final class configascode_check_test extends basic_testcase {
 
     /**
      * Test get_result when a production policy exists.
-     *
-     * @covers \tool_configascode\check\configascode_check::get_result
      */
     public function test_get_result_existing_policy(): void {
         $result = $this->build_check('prod001', false, true)->get_result();
@@ -167,10 +153,8 @@ final class configascode_check_test extends basic_testcase {
         $this->assertSame(get_string('policy:ok', 'tool_configascode', 'prod'), $result->get_summary());
         $details = $result->get_details();
 
-        // Array of strings we expect to find in the details output,
-        // validating the environment detection and testing mode.
         $expecteddetails = [
-            'class="tool-lockdown-config-check"',
+            'class="tool_configascode-check"',
             'data-env="prod001"',
             'data-normalisedenv="prod"',
             'data-testing="no"',
@@ -190,9 +174,8 @@ final class configascode_check_test extends basic_testcase {
      *
      * @param string $env The raw environment value.
      * @param string $expectedenv The normalised environment value.
-     * @dataProvider existing_policy_provider
-     * @covers \tool_configascode\check\configascode_check::get_result
      */
+    #[DataProvider('existing_policy_provider')]
     public function test_get_result_existing_policy_prefixes(string $env, string $expectedenv): void {
         $result = $this->build_check($env, false, true)->get_result();
 
@@ -200,10 +183,8 @@ final class configascode_check_test extends basic_testcase {
         $this->assertSame(get_string('policy:ok', 'tool_configascode', $expectedenv), $result->get_summary());
         $details = $result->get_details();
 
-        // Array of strings we expect to find in the details output,
-        // validating the environment detection and testing mode.
         $expecteddetails = [
-            'class="tool-lockdown-config-check"',
+            'class="tool_configascode-check"',
             'data-env="' . $env . '"',
             'data-normalisedenv="' . $expectedenv . '"',
             'data-testing="no"',
@@ -220,8 +201,6 @@ final class configascode_check_test extends basic_testcase {
 
     /**
      * Test get_result when the requested policy does not exist.
-     *
-     * @covers \tool_configascode\check\configascode_check::get_result
      */
     public function test_get_result_missing_policy(): void {
         $result = $this->build_check('unknownenv', false, true)->get_result();
@@ -230,10 +209,8 @@ final class configascode_check_test extends basic_testcase {
         $this->assertSame(get_string('policy:notfound', 'tool_configascode', 'unknownenv'), $result->get_summary());
         $details = $result->get_details();
 
-        // Array of strings we expect to find in the details output,
-        // validating the environment detection and testing mode.
         $expecteddetails = [
-            'class="tool-lockdown-config-check"',
+            'class="tool_configascode-check"',
             'data-env="unknownenv"',
             'data-normalisedenv="unknownenv"',
             'data-testing="no"',
@@ -250,8 +227,6 @@ final class configascode_check_test extends basic_testcase {
 
     /**
      * Test get_result when config.php is missing the bootstrap line.
-     *
-     * @covers \tool_configascode\check\configascode_check::get_result
      */
     public function test_get_result_missing_config_bootstrap(): void {
         $result = $this->build_check('prod001', false, false)->get_result();
@@ -260,10 +235,8 @@ final class configascode_check_test extends basic_testcase {
         $this->assertSame(get_string('policy:bootstrapmissing', 'tool_configascode'), $result->get_summary());
         $details = $result->get_details();
 
-        // Array of strings we expect to find in the details output,
-        // validating the environment detection and testing mode.
         $expecteddetails = [
-            'class="tool-lockdown-config-check"',
+            'class="tool_configascode-check"',
             'data-env="prod001"',
             'data-normalisedenv="prod"',
             'data-testing="no"',
@@ -280,8 +253,6 @@ final class configascode_check_test extends basic_testcase {
 
     /**
      * Test get_result includes the sync hash status when the policy DB is out of date.
-     *
-     * @covers \tool_configascode\check\configascode_check::get_result
      */
     public function test_get_result_hash_sync_pending(): void {
         $check = new testable_configascode_check();
@@ -299,8 +270,6 @@ final class configascode_check_test extends basic_testcase {
 
     /**
      * Test get_result includes the sync hash status when the policy DB is up to date.
-     *
-     * @covers \tool_configascode\check\configascode_check::get_result
      */
     public function test_get_result_hash_sync_in_sync(): void {
         $check = new testable_configascode_check();
@@ -318,8 +287,6 @@ final class configascode_check_test extends basic_testcase {
 
     /**
      * Test get_result shows the timestamp fallback when no policy sync time is stored.
-     *
-     * @covers \tool_configascode\check\configascode_check::get_result
      */
     public function test_get_result_hash_sync_time_not_set(): void {
         $check = new testable_configascode_check();
@@ -336,10 +303,6 @@ final class configascode_check_test extends basic_testcase {
 
     /**
      * Test the real protected environment helpers on the check class.
-     *
-     * @covers \tool_configascode\check\configascode_check::get_original_environment
-     * @covers \tool_configascode\check\configascode_check::get_policy_path_for_environment
-     * @covers \tool_configascode\check\configascode_check::is_testing_environment
      */
     public function test_real_environment_helpers(): void {
         $check = new testable_configascode_check();
@@ -377,18 +340,74 @@ final class configascode_check_test extends basic_testcase {
     }
 
     /**
-     * Test the real bootstrap helper returns true as we are including the test
-     * bootstrap in this test, validating that the check is correctly detecting
-     * the presence of the configascode config bootstrap line in the config.php
-     * file used for this test suite.
-     *
-     * @covers \tool_configascode\check\configascode_check::has_config_bootstrap
+     * The bootstrap reading is true only for a constant defined as true, whatever the site's config.php does.
      */
     public function test_has_config_bootstrap(): void {
-        $this->assertTrue(defined('PHPUNIT_TEST') && PHPUNIT_TEST);
+        if (!defined('TOOL_CONFIGASCODE_PHPUNIT_BOOTSTRAP_TRUE')) {
+            define('TOOL_CONFIGASCODE_PHPUNIT_BOOTSTRAP_TRUE', true);
+            define('TOOL_CONFIGASCODE_PHPUNIT_BOOTSTRAP_ONE', 1);
+        }
 
+        $this->assertTrue(\tool_configascode\helper::bootstrap_included('TOOL_CONFIGASCODE_PHPUNIT_BOOTSTRAP_TRUE'));
+        $this->assertFalse(\tool_configascode\helper::bootstrap_included('TOOL_CONFIGASCODE_PHPUNIT_BOOTSTRAP_ONE'));
+        $this->assertFalse(\tool_configascode\helper::bootstrap_included('TOOL_CONFIGASCODE_PHPUNIT_BOOTSTRAP_UNDEFINED'));
+        $this->assertSame(
+            \tool_configascode\helper::bootstrap_included(),
+            (new testable_configascode_check())->has_real_config_bootstrap()
+        );
+    }
+
+    /**
+     * A node whose environment is not the one the database follows is an error that names both.
+     */
+    public function test_get_result_environment_mismatch(): void {
         $check = new testable_configascode_check();
+        $check->set_test_state('prod001', false, true, null, null, null, 'stage');
 
-        $this->assertTrue($check->has_real_config_bootstrap());
+        $result = $check->get_result();
+
+        $this->assertSame(result::ERROR, $result->get_status());
+        $this->assertSame(
+            get_string('policy:environmentmismatch', 'tool_configascode', (object)['current' => 'prod', 'stored' => 'stage']),
+            $result->get_summary()
+        );
+        $this->assertStringContainsString('data-stored-env="stage"', $result->get_details());
+        $this->assertStringContainsString('data-env-matches="no"', $result->get_details());
+
+        $check->set_test_state('prod001', false, true, null, null, null, 'prod');
+        $result = $check->get_result();
+        $this->assertSame(result::OK, $result->get_status());
+        $this->assertStringContainsString('data-env-matches="yes"', $result->get_details());
+    }
+
+    /**
+     * An invalid ENV value is a warning that the synchronisation writes nothing, not the default policy's OK.
+     */
+    public function test_get_result_invalid_environment(): void {
+        $result = $this->build_check('prod;x', false, true)->get_result();
+
+        $this->assertSame(result::WARNING, $result->get_status());
+        $this->assertSame(get_string('policy:invalidenvironment', 'tool_configascode'), $result->get_summary());
+    }
+
+    /**
+     * While no environment has been accepted the check is an error that names the command, whatever the node's
+     * environment; once one is stored it is the node's own state again.
+     */
+    public function test_get_result_environment_not_accepted(): void {
+        foreach (['prod001', '', 'stage'] as $env) {
+            $check = $this->build_check($env, false, true);
+            $check->set_unaccepted();
+
+            $result = $check->get_result();
+
+            $this->assertSame(result::ERROR, $result->get_status(), $env);
+            $this->assertSame(get_string('policy:environmentnotaccepted', 'tool_configascode'), $result->get_summary());
+            $this->assertStringContainsString('acceptenvironment.php --run', $result->get_summary());
+            $this->assertStringContainsString('data-env-matches="no"', $result->get_details());
+        }
+
+        $result = $this->build_check('prod001', false, true)->get_result();
+        $this->assertSame(result::OK, $result->get_status());
     }
 }

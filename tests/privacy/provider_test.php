@@ -26,30 +26,25 @@
 namespace tool_configascode\privacy;
 
 use basic_testcase;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\Group;
 
 /**
  * Privacy tests for tool_configascode.
- *
- * @covers \tool_configascode\privacy\provider
- *
- * Note: execution may take many minutes especially on slower servers.
- *
- * PHP UNIT GROUPS:
- *
- * @group tool
- * @group tool_configascode
  */
+#[CoversClass(\tool_configascode\privacy\provider::class)]
+#[Group('tool')]
+#[Group('tool_configascode')]
 final class provider_test extends basic_testcase {
     /**
-     * Test the privacy provider reason contract and its language string.
+     * The reason is a string the plugin defines, and the provider satisfies core's compliance rules.
      */
     public function test_get_reason(): void {
         $reason = provider::get_reason();
 
         $this->assertSame('privacy:metadata', $reason);
-        $this->assertSame(
-            get_string('privacy:metadata', 'tool_configascode'),
-            get_string($reason, 'tool_configascode')
-        );
+        $this->assertTrue(get_string_manager()->string_exists($reason, 'tool_configascode'));
+        $this->assertInstanceOf(\core_privacy\local\metadata\null_provider::class, new provider());
+        $this->assertTrue((new \core_privacy\manager())->component_is_compliant('tool_configascode'));
     }
 }

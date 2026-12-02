@@ -23,7 +23,7 @@
  * @license     http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-// We disable the warning for invalid tags in commments so we can add
+// We disable the warning for invalid tags in comments so we can add
 // phpmd @SuppressWarnings tags to the docblocks without triggering a warning
 // in the Moodle codebase which does not use those tags.
 // phpcs:disable moodle.Commenting.ValidTags.Invalid
@@ -31,18 +31,18 @@
 namespace tool_configascode;
 
 use basic_testcase;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 
 /**
  * Functional test for tool_configascode helper class.
  *
- * Note: execution may take many minutes especially on slower servers.
- *
- * PHP UNIT GROUPS:
- *
- * @group tool
- * @group tool_configascode
  * @SuppressWarnings(PHPMD.TooManyPublicMethods)
  */
+#[CoversClass(\tool_configascode\helper::class)]
+#[Group('tool')]
+#[Group('tool_configascode')]
 final class helper_test extends basic_testcase {
     /**
      * Stores the original environment variable value.
@@ -52,10 +52,7 @@ final class helper_test extends basic_testcase {
     private ?string $originalenv = null;
 
     /**
-     * Set up the test case before each test method is executed.
-     *
-     * This method is called before each test to initialize the test environment,
-     * set up any necessary fixtures, and prepare the test state.
+     * Saves the process ENV value and sets it to a known value for each test.
      *
      * @return void
      */
@@ -68,6 +65,11 @@ final class helper_test extends basic_testcase {
         putenv('ENV=testingenv');
     }
 
+    /**
+     * Restores the process ENV value saved by setUp(), or unsets ENV when it was unset.
+     *
+     * @return void
+     */
     protected function tearDown(): void {
         if ($this->originalenv === null) {
             putenv('ENV');
@@ -107,11 +109,10 @@ final class helper_test extends basic_testcase {
     /**
      * Test whether an environment name part contains only safe characters.
      *
-     * @covers \tool_configascode\helper::is_safe_environment_part
      * @param string $value The environment name part to test.
      * @param bool $expected Whether the value is safe.
-     * @dataProvider safe_environment_part_provider
      */
+    #[DataProvider('safe_environment_part_provider')]
     public function test_is_safe_environment_part(string $value, bool $expected): void {
         $method = new \ReflectionMethod(\tool_configascode\helper::class, 'is_safe_environment_part');
         $method->setAccessible(true);
@@ -135,13 +136,12 @@ final class helper_test extends basic_testcase {
     }
 
     /**
-     * Test normalized_environment work as expected.
+     * Test normalise_environment trims, lower-cases and collapses built-in prefixes, returning 'default' for unsafe names.
      *
-     * @covers \tool_configascode\helper::normalise_environment
      * @param ?string $env The environment string to test.
      * @param string $expected The expected normalized environment result.
-     * @dataProvider normalise_environment_provider
      */
+    #[DataProvider('normalise_environment_provider')]
     public function test_normalise_environment(?string $env, string $expected): void {
         $result = \tool_configascode\helper::normalise_environment($env);
         $this->assertIsString($result);
@@ -209,11 +209,10 @@ final class helper_test extends basic_testcase {
     /**
      * Test get_environment works as expected.
      *
-     * @covers \tool_configascode\helper::get_environment
      * @param ?string $env The raw environment string to test.
      * @param string $expected The expected normalized environment result.
-     * @dataProvider get_environment_provider
      */
+    #[DataProvider('get_environment_provider')]
     public function test_get_environment(?string $env, string $expected): void {
         $result = \tool_configascode\helper::get_environment($env);
         $this->assertIsString($result);
@@ -222,8 +221,6 @@ final class helper_test extends basic_testcase {
 
     /**
      * Test get_environment falls back to the process ENV value when no argument is supplied.
-     *
-     * @covers \tool_configascode\helper::get_environment
      */
     public function test_get_environment_uses_process_env_when_missing_argument(): void {
         $result = $this->with_env_value('stage-2', function (): string {
@@ -235,8 +232,6 @@ final class helper_test extends basic_testcase {
 
     /**
      * Test get_environment normalises a dotted built-in process environment.
-     *
-     * @covers \tool_configascode\helper::get_environment
      */
     public function test_get_environment_normalises_dotted_process_env(): void {
         $result = $this->with_env_value('DEV.local', function (): string {
@@ -248,8 +243,6 @@ final class helper_test extends basic_testcase {
 
     /**
      * Test get_environment defaults to "default" when ENV is not set.
-     *
-     * @covers \tool_configascode\helper::get_environment
      */
     public function test_get_environment_defaults_when_process_env_unset(): void {
         $result = $this->with_env_value(null, function (): string {
@@ -261,8 +254,6 @@ final class helper_test extends basic_testcase {
 
     /**
      * Test get_policy_path falls back to the process ENV value when the environment argument is missing.
-     *
-     * @covers \tool_configascode\helper::get_policy_path
      */
     public function test_get_policy_path_uses_process_env_when_env_missing_and_not_testing(): void {
         $result = $this->with_env_value('stage-2', function (): string {
@@ -274,8 +265,6 @@ final class helper_test extends basic_testcase {
 
     /**
      * Test get_policy_path does not allow traversal in the environment name.
-     *
-     * @covers \tool_configascode\helper::get_policy_path
      */
     public function test_get_policy_path_rejects_traversal_environment(): void {
         $environments = ['../../martin', 'qa/../../martin', '..\\..\\martin'];
@@ -312,12 +301,11 @@ final class helper_test extends basic_testcase {
     /**
      * Test is_testing works as expected.
      *
-     * @covers \tool_configascode\helper::is_testing
      * @param ?bool $behat Whether Behat is considered active.
      * @param ?bool $phpunit Whether PHPUnit is considered active.
      * @param bool $expected The expected result.
-     * @dataProvider is_testing_provider
      */
+    #[DataProvider('is_testing_provider')]
     public function test_is_testing(?bool $behat, ?bool $phpunit, bool $expected): void {
         $result = \tool_configascode\helper::is_testing($behat, $phpunit);
         $this->assertSame($expected, $result);
@@ -325,8 +313,6 @@ final class helper_test extends basic_testcase {
 
     /**
      * Test is_testing uses the real PHPUnit constant when the argument is omitted.
-     *
-     * @covers \tool_configascode\helper::is_testing
      */
     public function test_is_testing_uses_real_phpunit_constant_when_missing_argument(): void {
         $this->assertTrue(\tool_configascode\helper::is_testing(false, null));
@@ -334,8 +320,6 @@ final class helper_test extends basic_testcase {
 
     /**
      * Test is_testing uses the real Behat constant when the argument is omitted.
-     *
-     * @covers \tool_configascode\helper::is_testing
      */
     public function test_is_testing_uses_real_behat_constant_when_missing_argument(): void {
         $expected = defined('BEHAT_SITE_RUNNING');
@@ -360,13 +344,12 @@ final class helper_test extends basic_testcase {
     /**
      * Test get_policy_path works as expected.
      *
-     * @covers \tool_configascode\helper::get_policy_path
      * @param ?string $env The raw environment string to test.
      * @param ?bool $testing Whether testing mode is active.
      * @param bool $absolute Whether to return an absolute path.
      * @param string $expected The expected path or path suffix.
-     * @dataProvider policy_path_provider
      */
+    #[DataProvider('policy_path_provider')]
     public function test_get_policy_path(?string $env, ?bool $testing, bool $absolute, string $expected): void {
         $result = \tool_configascode\helper::get_policy_path($env, $testing, $absolute);
         $result = str_replace('\\', '/', $result);
@@ -380,8 +363,6 @@ final class helper_test extends basic_testcase {
 
     /**
      * Test get_policy_path uses runtime testing detection when the flag is omitted.
-     *
-     * @covers \tool_configascode\helper::get_policy_path
      */
     public function test_get_policy_path_uses_runtime_testing_detection(): void {
         $result = \tool_configascode\helper::get_policy_path('prod001', null, false);
@@ -427,5 +408,56 @@ final class helper_test extends basic_testcase {
                 'expected' => 'admin/tool/configascode/classes/../tests/fixtures/testingpolicy.php',
             ],
         ];
+    }
+
+    /**
+     * Only a raw ENV that is exactly 'default' (or 'default.' and one safe suffix) is exempt from the fallback.
+     *
+     * @param ?string $env Raw ENV value.
+     * @param bool $expected Whether it counts as a fallback.
+     */
+    #[DataProvider('fallback_environment_provider')]
+    public function test_is_fallback_environment(?string $env, bool $expected): void {
+        $this->assertSame($expected, helper::is_fallback_environment($env));
+    }
+
+    /**
+     * Raw ENV values and whether they stand in for an environment they cannot have.
+     *
+     * @return array
+     */
+    public static function fallback_environment_provider(): array {
+        return [
+            'Unset' => [null, false],
+            'Empty' => ['', false],
+            'Whitespace' => ['  ', false],
+            'Exactly default' => ['default', false],
+            'Default upper case, trimmed' => [' DEFAULT ', false],
+            'Default with a safe suffix' => ['default.eu', false],
+            'Default with a safe suffix, upper case' => ['DEFAULT.x_1-b', false],
+            'Valid environment' => ['prod', false],
+            'Valid dotted environment' => ['prod.eu', false],
+            'Unsafe character after default' => ['default;x', true],
+            'Two suffixes after default' => ['default.a.b', true],
+            'Empty suffix after default' => ['default.', true],
+            'Suffix without a dot' => ['defaultx', true],
+            'Unsafe suffix after default' => ['default.a;b', true],
+            'Unsafe built-in name' => ['prod;x', true],
+            'Two suffixes after a built-in name' => ['dev.a.b', true],
+        ];
+    }
+
+    /**
+     * The keys that decide who logs in or what code runs are bootstrap keys, whatever their case.
+     */
+    public function test_bootstrap_keys_include_the_login_and_code_keys(): void {
+        $names = ['siteadmins', 'customscripts', 'themedir', 'pluginsdir', 'auth', 'registerauth', 'alternateloginurl',
+            'allowedip', 'blockedip', 'wwwroot', 'AUTH'];
+        foreach ($names as $name) {
+            $this->assertTrue(helper::is_bootstrap_key($name), $name);
+        }
+        $this->assertFalse(helper::is_bootstrap_key('sitename'));
+        $this->assertTrue(helper::has_bootstrap_prefix('dbhost'));
+        $this->assertFalse(helper::has_bootstrap_prefix('sitename'));
     }
 }
