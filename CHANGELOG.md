@@ -3,6 +3,14 @@
 All notable changes to this fork are documented in this file. Upstream's changes are in
 [martinholden/moodle-tool_configascode](https://github.com/martinholden/moodle-tool_configascode).
 
+## Unreleased
+
+### Changed
+
+- Release zips and GitHub downloads now carry `lang/pt_br`, with every other language in the
+  repository: many sites install straight from GitHub. The package for the Moodle plugins
+  directory stays English-only and is built apart.
+
 ## [2026120200] - 2026-12-02 (fork 1.0.1+uai.3)
 
 Fixes of the second external security audit (2026-12-02; N1, R1, R2 as the audit gives them).
