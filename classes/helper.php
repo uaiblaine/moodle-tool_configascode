@@ -250,9 +250,15 @@ class helper {
      * config.php applies the policy before lib/setup.php defines BEHAT_SITE_RUNNING, so on a web request of a
      * Behat run that constant is not there yet. This answers as lib/setup.php will: only on a server whose
      * config.php names a Behat site, for Behat's own scripts (BEHAT_UTIL, BEHAT_TEST), a CLI script run with
-     * BEHAT_CLI, or a request whose host, port and path match $CFG->behat_wwwroot. Mirrors
-     * behat_is_test_site() and behat_is_requested_url() in lib/behat/lib.php, which cannot be loaded here
-     * (the first echoes, and lib/setup.php loads the file itself); keep in step.
+     * BEHAT_CLI, or a request whose host, port and path match $CFG->behat_wwwroot or the address of one of the
+     * parallel runs ($CFG->behat_parallel_run, as behat_get_run_process() reads it). Mirrors behat_is_test_site(),
+     * behat_get_run_process() and behat_is_requested_url() in lib/behat/lib.php, which cannot be loaded here (the
+     * first echoes, and lib/setup.php loads the file itself); keep in step. Core's own leniencies are kept on
+     * purpose (a path prefix without a segment boundary, the port read from SERVER_PORT, hosts compared as written,
+     * the constants by definition): an answer stricter than core's would load the environment's policy on a
+     * request core then serves as the Behat site, and a looser one the testing policy on the real site. Not
+     * mirrored: the main process of `admin/tool/behat/cli/util.php --parallel` (BEHAT_PARALLEL_UTIL without a run),
+     * which core leaves on the real site and which gets the testing policy here; it is a CLI that only spawns runs.
      *
      * @param ?\stdClass $cfg The configuration object, or null for $CFG.
      * @param ?array $server The request's server variables, or null for $_SERVER.
@@ -276,7 +282,21 @@ class helper {
             return true;
         }
         $server ??= $_SERVER;
-        return isset($server['REMOTE_ADDR']) && self::is_requested_url((string)$cfg->behat_wwwroot, $server);
+        if (!isset($server['REMOTE_ADDR'])) {
+            return false;
+        }
+        $urls = [(string)$cfg->behat_wwwroot];
+        foreach ((array)($cfg->behat_parallel_run ?? []) as $run) {
+            if (is_array($run) && !empty($run['behat_wwwroot'])) {
+                $urls[] = (string)$run['behat_wwwroot'];
+            }
+        }
+        foreach ($urls as $url) {
+            if (self::is_requested_url($url, $server)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

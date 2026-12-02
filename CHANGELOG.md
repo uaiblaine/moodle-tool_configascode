@@ -3,6 +3,28 @@
 All notable changes to this fork are documented in this file. Upstream's changes are in
 [martinholden/moodle-tool_configascode](https://github.com/martinholden/moodle-tool_configascode).
 
+## [2026120200] - 2026-12-02 (fork 1.0.1+uai.3)
+
+Fixes of the second external security audit (2026-12-02; N1, R1, R2 as the audit gives them).
+
+### Security
+
+- The preset converter leaves out every setting the admin tree types as a password
+  (`admin_setting_configpasswordunmask` and subclasses, `admin_setting_encryptedpassword`) whatever its name,
+  every value shaped like a private key or an address with a password, and the names holding `pwd`,
+  `api_key`, `private_key`, `encryptionkey`, `signingkey`, `accesskey` (core's `airnotifieraccesskey` was
+  converted until now), `authkey`, `jwt`, `hmac`, `credential`, `bearer` or the word `dsn`; it lists `enablewebservices`,
+  `enablemobilewebservice`, `webserviceprotocols`, `enrol_plugins_enabled` and `cronclionly` for review; a
+  plugin setting declared with a mixed-case name finds its class (R1).
+- The secret-value shape matches in linear time (it backtracked quadratically on a long value with many
+  colons), recognises a private key whose label carries digits (`ED25519`), and a matching error counts as a
+  secret (R2).
+- The Behat detection before `lib/setup.php` also recognises the addresses of `$CFG->behat_parallel_run`, as
+  `behat_get_run_process()` does. The other changes N1 asked for (a path boundary, the port from `HTTP_HOST`,
+  hosts compared lower-cased, the constants' values) are declined: core's `behat_is_requested_url()` and
+  `behat_is_test_site()` decide the same way, so a stricter answer here would load the environment's policy on
+  a request core serves as the Behat site; a test now compares the two answers request by request.
+
 ## [2026120102] - 2026-12-01 (fork 1.0.1+uai.2)
 
 Fixes of the external security audit of 2026-12-01 (A1, A2, M1-M4, B1-B3; ids as the audit gives them).

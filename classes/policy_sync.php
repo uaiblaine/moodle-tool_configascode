@@ -50,10 +50,12 @@ class policy_sync {
     public const SECRET_PATTERN = '/pass|pwd|(?:^|_)(?:pw|pem|x509|pepper|seed|pat|pin)(?:$|_)|secret|token|salt|credential|private'
         . '|key|hmac|dsn|bearer|jwt|cert|signing|encryption/';
     /**
-     * Values never written whatever their name: a private key, or a URL that carries a password (the user may be empty
-     * and the password may hold a '/'; a URL with a port and an at sign later in its path is a false positive, accepted).
+     * Values never written whatever their name: a private key (the label may carry digits, ED25519), or a URL that
+     * carries a password (the user may be empty and the password may hold a '/'; a URL with a port and an at sign later
+     * in its path is a false positive, accepted). The user part takes no ':' and both runs are possessive, so a long
+     * value is matched in linear time.
      */
-    public const SECRET_VALUE_PATTERN = '~-----BEGIN [A-Z ]*PRIVATE KEY-----|://[^/\\s@]*:[^@\\s]+@~';
+    public const SECRET_VALUE_PATTERN = '~-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----|://[^/:\\s@]*+:[^@\\s]++@~';
     /** Names whose old and new values are masked in config_log: keys and certificates that may be public, or may not. */
     public const SENSITIVE_PATTERN = '/key|cert|hash|licen[cs]e|signature/';
     /** What config_log shows instead of a sensitive value, as core's password settings do. */
@@ -261,7 +263,8 @@ class policy_sync {
      */
     public static function is_secret_value(mixed $value): bool {
         $value = self::value_for_database($value);
-        return $value !== null && preg_match(self::SECRET_VALUE_PATTERN, $value) === 1;
+        // A matching error (a backtracking or JIT stack limit) counts as a secret: the value is skipped.
+        return $value !== null && preg_match(self::SECRET_VALUE_PATTERN, $value) !== 0;
     }
 
     /**

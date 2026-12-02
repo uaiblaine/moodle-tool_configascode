@@ -742,6 +742,42 @@ final class policy_sync_guards_db_test extends advanced_testcase {
     }
 
     /**
+     * A private key whose label carries digits is a secret value; a long value with many colons and no at sign is
+     * judged in linear time (the earlier pattern backtracked quadratically: about three seconds for this one).
+     */
+    public function test_secret_value_pattern_digits_and_linear_time(): void {
+        $this->assertTrue(policy_sync::is_secret_value("-----BEGIN ED25519 PRIVATE KEY-----\nAAAA"));
+        $this->assertTrue(policy_sync::is_secret_value("-----BEGIN PRIVATE KEY-----\nAAAA"));
+        $this->assertFalse(policy_sync::is_secret_value('-----BEGIN PUBLIC KEY-----'));
+        $long = 'redis://' . str_repeat('a:', 100000);
+
+        $start = microtime(true);
+        $secret = policy_sync::is_secret_value($long);
+        $elapsed = microtime(true) - $start;
+
+        $this->assertFalse($secret);
+        $this->assertLessThan(1.0, $elapsed);
+    }
+
+    /**
+     * A value the pattern cannot finish matching (the backtracking limit exhausted) counts as a secret, beside the
+     * same value judged under the normal limit.
+     */
+    public function test_secret_value_matching_error_counts_as_secret(): void {
+        $value = 'https://user:no-at-sign';
+        $this->assertFalse(policy_sync::is_secret_value($value));
+
+        $limit = ini_set('pcre.backtrack_limit', '1');
+        try {
+            $secret = policy_sync::is_secret_value($value);
+        } finally {
+            ini_set('pcre.backtrack_limit', (string)$limit);
+        }
+
+        $this->assertTrue($secret);
+    }
+
+    /**
      * An old value that holds a URL with a password is masked in config_log, whatever the setting's name.
      */
     public function test_config_log_masks_secret_values(): void {

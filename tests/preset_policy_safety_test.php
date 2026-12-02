@@ -509,6 +509,56 @@ final class preset_policy_safety_test extends basic_testcase {
     }
 
     /**
+     * A secret is left out when only its admin setting class, its value or one of the wider secret names says so:
+     * a password setting with a neutral name, a URL with a password, a private key, and api_key, client_pwd,
+     * privatekey, webhook_hmac, sentry_dsn, signingkey, pushaccesskey; the text setting and the timeout beside them convert.
+     */
+    public function test_secrets_by_class_value_and_wider_names_are_skipped(): void {
+        $path = $this->preset('<LOCAL_X><SETTINGS><clientcode>hunter2</clientcode><vaultvalue>hunter3</vaultvalue>'
+            . '<cachestore>redis://:hunter4@cache</cachestore>'
+            . '<tlsmaterial>-----BEGIN ED25519 PRIVATE KEY-----hunter5</tlsmaterial>'
+            . '<api_key>hunter6</api_key><client_pwd>hunter7</client_pwd><privatekey>hunter8</privatekey>'
+            . '<webhook_hmac>hunter9</webhook_hmac><sentry_dsn>hunter0</sentry_dsn>'
+            . '<signingkey>hunterA</signingkey><pushaccesskey>hunterB</pushaccesskey>'
+            . '<label>x</label><timeout>30</timeout></SETTINGS></LOCAL_X>');
+        $helper = new testable_presetshelper_tree($path);
+        $helper->settingclassesoverride = [
+            'local_x/clientcode' => \admin_setting_configpasswordunmask::class,
+            'local_x/vaultvalue' => \admin_setting_encryptedpassword::class,
+            'local_x/label' => \admin_setting_configtext::class,
+        ];
+
+        $policy = $helper->get_policy_content();
+
+        $this->assertStringNotContainsString('hunter', $policy);
+        $this->assertStringContainsString("['local_x']['label'] = 'x';", $policy);
+        $this->assertStringContainsString("['local_x']['timeout'] = 30;", $policy);
+        $this->assertCount(11, array_filter($helper->get_messages(), fn($m) => str_contains($m, 'it holds a secret')));
+    }
+
+    /**
+     * Settings that open or close a way into the site (web services, enrolment methods, cron from the web) are
+     * converted with a message to review them; enablebadges beside them converts without one.
+     */
+    public function test_access_settings_are_listed_for_review(): void {
+        $path = $this->preset('<NONE><SETTINGS><enablewebservices>1</enablewebservices>'
+            . '<enablemobilewebservice>1</enablemobilewebservice><webserviceprotocols>rest</webserviceprotocols>'
+            . '<enrol_plugins_enabled>manual,guest</enrol_plugins_enabled><cronclionly>0</cronclionly>'
+            . '<enablebadges>1</enablebadges></SETTINGS></NONE>');
+        $helper = new presetshelper($path);
+
+        $policy = $helper->get_policy_content();
+
+        $this->assertStringContainsString("\$CFG->enrol_plugins_enabled = 'manual,guest';", $policy);
+        $this->assertStringContainsString('$CFG->enablebadges = 1;', $policy);
+        $this->assertCount(5, $helper->get_messages());
+        $this->assertContains(
+            "Review setting 'none/cronclionly' before deploying the policy: it opens or closes a way into the site.",
+            $helper->get_messages()
+        );
+    }
+
+    /**
      * Settings that put markup on every page or steer outbound requests are converted with a message to review them.
      */
     public function test_risky_core_settings_are_listed_for_review(): void {
