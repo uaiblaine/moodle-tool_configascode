@@ -28,6 +28,7 @@ namespace tool_configascode;
 use basic_testcase;
 use PHPUnit\Framework\Attributes\CoversFunction;
 use PHPUnit\Framework\Attributes\Group;
+use tool_configascode\local\declared_policy;
 
 defined('MOODLE_INTERNAL') || die();
 require_once(__DIR__ . '/../lib.php');
@@ -55,7 +56,11 @@ final class lib_test extends basic_testcase {
     private const CFG_PROPS = [
         'phpunit_tool_configascode_testvalue1',
         'phpunit_tool_configascode_testvalue2',
+        'phpunit_tool_configascode_configonly',
     ];
+
+    /** @var string|false The ENV value before the test. */
+    private string|false $originalenv = false;
 
     /**
      * Saves the $CFG properties the testing policy sets; basic_testcase fails a test that leaves $CFG changed.
@@ -69,6 +74,7 @@ final class lib_test extends basic_testcase {
         foreach (self::CFG_PROPS as $prop) {
             $this->cfgbackup[$prop] = property_exists($CFG, $prop) ? $CFG->$prop : null;
         }
+        $this->originalenv = getenv('ENV');
     }
 
     /**
@@ -86,6 +92,8 @@ final class lib_test extends basic_testcase {
                 $CFG->$prop = $this->cfgbackup[$prop];
             }
         }
+        putenv($this->originalenv === false ? 'ENV' : 'ENV=' . $this->originalenv);
+        declared_policy::reset();
 
         parent::tearDown();
     }
@@ -160,5 +168,66 @@ final class lib_test extends basic_testcase {
             'admin/tool/configascode/policy/default.php',
             str_replace('\\', '/', $loadedpath)
         );
+    }
+
+    /**
+     * The policy's own settings are recorded with its values; what config.php set before it is not.
+     */
+    public function test_apply_policy_records_what_the_policy_declared(): void {
+        global $CFG;
+
+        putenv('ENV=prod');
+        unset($CFG->phpunit_tool_configascode_testvalue1, $CFG->phpunit_tool_configascode_testvalue2);
+        $CFG->phpunit_tool_configascode_configonly = 'configphp';
+
+        \tool_configascode_apply_policy(fn(): bool => true, true);
+
+        $declared = declared_policy::get_core_settings();
+        $this->assertTrue(declared_policy::is_recorded());
+        $this->assertSame(true, $declared['phpunit_tool_configascode_testvalue1']);
+        $this->assertSame(false, $declared['phpunit_tool_configascode_testvalue2']);
+        $this->assertArrayNotHasKey('phpunit_tool_configascode_configonly', $declared);
+        $this->assertSame('prod', declared_policy::get_environment());
+        $this->assertFalse(declared_policy::fell_back());
+    }
+
+    /**
+     * A missing policy file and an invalid ENV value both record a fallback; a valid one does not.
+     */
+    public function test_apply_policy_records_a_fallback(): void {
+        putenv('ENV=prod');
+        \tool_configascode_apply_policy(fn(): bool => false, true);
+        $this->assertTrue(declared_policy::fell_back());
+
+        declared_policy::reset();
+        putenv('ENV=prod;x');
+        \tool_configascode_apply_policy(fn(): bool => true, true);
+        $this->assertTrue(declared_policy::fell_back());
+        $this->assertSame('default', declared_policy::get_environment());
+
+        declared_policy::reset();
+        putenv('ENV=prod');
+        \tool_configascode_apply_policy(fn(): bool => true, true);
+        $this->assertFalse(declared_policy::fell_back());
+    }
+
+    /**
+     * A second application in one process keeps the first record, however empty the second change is, and counts it.
+     */
+    public function test_apply_policy_run_twice_keeps_the_first_record(): void {
+        global $CFG;
+
+        putenv('ENV=prod');
+        unset($CFG->phpunit_tool_configascode_testvalue1, $CFG->phpunit_tool_configascode_testvalue2);
+        \tool_configascode_apply_policy(fn(): bool => true, true);
+        $first = declared_policy::get_core_settings();
+        $this->assertNotEmpty($first);
+        $this->assertSame(0, declared_policy::get_ignored_count());
+
+        // The values are already set, so the second include changes nothing: it would record an empty change.
+        \tool_configascode_apply_policy(fn(): bool => true, true);
+
+        $this->assertSame($first, declared_policy::get_core_settings());
+        $this->assertSame(1, declared_policy::get_ignored_count());
     }
 }

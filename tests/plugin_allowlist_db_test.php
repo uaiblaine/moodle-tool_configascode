@@ -98,10 +98,13 @@ final class plugin_allowlist_db_test extends advanced_testcase {
         $this->assertGreaterThanOrEqual(1, $summary['enabled']);
         $this->assertContains("Enabled plugin 'mod_forum'.", $messages);
 
+        // Enforcement always logs its summary: after set_logger(null) none of it reaches the old logger.
+        $logged = count($messages);
         ob_start();
         plugin_allowlist::enforce();
         $output = ob_get_clean();
         $this->assertSame('', $output);
+        $this->assertCount($logged, $messages);
     }
 
     /**

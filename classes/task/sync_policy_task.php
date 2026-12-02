@@ -49,12 +49,22 @@ class sync_policy_task extends \core\task\scheduled_task {
             return;
         }
 
-        \tool_configascode\policy_sync::set_logger([self::class, 'log']);
+        $sync = $this->get_policy_sync_class();
+        $sync::set_logger([self::class, 'log']);
         try {
-            \tool_configascode\policy_sync::sync_if_needed();
+            $sync::sync_if_needed();
         } finally {
-            \tool_configascode\policy_sync::set_logger(null);
+            $sync::set_logger(null);
         }
+    }
+
+    /**
+     * The synchronisation class the task runs; a seam, since its bootstrap reading depends on config.php.
+     *
+     * @return string A class name of policy_sync or a subclass.
+     */
+    protected function get_policy_sync_class(): string {
+        return \tool_configascode\policy_sync::class;
     }
 
     /**

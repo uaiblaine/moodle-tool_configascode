@@ -51,7 +51,7 @@ final class preset_converter_test extends basic_testcase {
      */
     protected function setUp(): void {
         parent::setUp();
-        $this->tempdir = sys_get_temp_dir() . '/lockdown_test_' . uniqid();
+        $this->tempdir = sys_get_temp_dir() . '/configascode_test_' . uniqid();
         mkdir($this->tempdir, 0777, true);
     }
 
@@ -394,16 +394,21 @@ final class preset_converter_test extends basic_testcase {
     }
 
     /**
-     * Test the constructor accepts its parameters.
+     * Test the constructor keeps the source, environment, target and replace flag that validate() reads.
      *
      * @return void
      */
     public function test_constructor(): void {
-        $source = '/path/to/source.xml';
-        $target = '/path/to/target.xml';
-        $converter = new preset_converter($source, 'PROD', $target, true);
+        $source = $this->create_temp_file('source.xml', '<?xml version="1.0"?><PRESET></PRESET>');
+        $target = $this->create_temp_file('existing.php', '<?php');
 
-        $this->assertInstanceOf(preset_converter::class, $converter);
+        $kept = (new preset_converter($source, 'PROD', $target))->validate();
+        $this->assertFalse($kept['valid']);
+        $this->assertSame("The policy file for the environment 'PROD' already exists at: {$target}", $kept['error']);
+
+        $this->assertTrue((new preset_converter($source, 'PROD', $target, true))->validate()['valid']);
+        $missing = (new preset_converter($this->tempdir . '/missing.xml', 'PROD', $target, true))->validate();
+        $this->assertStringContainsString('missing.xml', $missing['error']);
     }
 
     /**

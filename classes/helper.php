@@ -13,11 +13,6 @@
 //
 // You should have received a copy of the GNU General Public License
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
-//
-// Moodle is free software: you can redistribute it and/or modify
-// it under the terms of the GNU General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
 
 /**
  * Shared policy and environment helpers.
@@ -39,6 +34,83 @@ namespace tool_configascode;
  * Shared policy and environment helpers.
  */
 class helper {
+    /** The constant applypolicy.php defines, so code after lib/setup.php knows config.php included it. */
+    public const BOOTSTRAP_CONSTANT = 'TOOL_CONFIGASCODE_APPLYPOLICY_INCLUDED';
+
+    /**
+     * $CFG keys config.php owns, or that decide who may log in or what code runs: neither a generated policy
+     * nor the synchronisation may set them.
+     */
+    public const BOOTSTRAP_KEYS = [
+        'admin', 'allowedip', 'alternateloginurl', 'auth', 'backuptempdir', 'blockedip', 'cachedir',
+        'config_php_settings', 'customscripts', 'dataroot', 'directorypermissions', 'dirroot', 'filepermissions',
+        'forced_plugin_settings', 'httpswwwroot', 'libdir', 'localcachedir', 'localrequestdir', 'lock_factory',
+        'pluginsdir', 'prefix', 'preventexecpath', 'registerauth', 'reverseproxy', 'root', 'routerconfigured',
+        'siteadmins', 'siteidentifier', 'sslproxy', 'tempdir', 'themedir', 'umaskpermissions', 'wwwroot',
+    ];
+
+    /** Prefixes of $CFG keys config.php owns (database connection, replaced core classes, sessions, test sites). */
+    public const BOOTSTRAP_PREFIXES = ['db', 'alternative_', 'session_', 'phpunit_', 'behat_'];
+
+    /**
+     * Whether a core setting name is one of {@see self::BOOTSTRAP_KEYS}, compared lower-cased and exactly.
+     *
+     * @param string $name Setting name.
+     * @return bool
+     */
+    public static function is_bootstrap_key(string $name): bool {
+        return in_array(strtolower($name), self::BOOTSTRAP_KEYS, true);
+    }
+
+    /**
+     * Whether a core setting name starts with one of {@see self::BOOTSTRAP_PREFIXES}.
+     *
+     * @param string $name Setting name.
+     * @return bool
+     */
+    public static function has_bootstrap_prefix(string $name): bool {
+        $name = strtolower($name);
+        foreach (self::BOOTSTRAP_PREFIXES as $prefix) {
+            if (str_starts_with($name, $prefix)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Returns whether config.php included applypolicy.php in this process.
+     *
+     * The one reading of the bootstrap constant: the status check and the synchronisation both ask it.
+     *
+     * @param string $constant Name of the constant to read; tests pass a constant of their own.
+     * @return bool
+     */
+    public static function bootstrap_included(string $constant = self::BOOTSTRAP_CONSTANT): bool {
+        return defined($constant) && constant($constant) === true;
+    }
+
+    /**
+     * Returns whether an ENV value names an environment it cannot have, so default.php stands in for it.
+     *
+     * An unset or empty value asks for the default policy and is not a fallback; neither is a name that
+     * is exactly 'default', or 'default.' and one safe suffix, case-insensitively and trimmed ('DEFAULT.x'). Any
+     * other value that normalises to 'default' was unsafe or malformed ('prod;x', 'dev.a.b', 'default;x',
+     * 'default.a.b', 'defaultx').
+     *
+     * @param ?string $env Raw ENV value, or null when it is unset.
+     * @return bool
+     */
+    public static function is_fallback_environment(?string $env): bool {
+        if ($env === null || trim($env) === '') {
+            return false;
+        }
+        if (self::normalise_environment($env) !== 'default') {
+            return false;
+        }
+        return preg_match('/^default(\.[a-z0-9_\-]+)?$/', strtolower(trim($env))) !== 1;
+    }
+
     /**
      * Returns whether a string has only the characters PARAM_SAFEDIR keeps ([a-zA-Z0-9_-]); '' passes.
      *

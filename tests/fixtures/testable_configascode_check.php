@@ -60,6 +60,25 @@ final class testable_configascode_check extends configascode_check {
     private ?int $storedtime = null;
 
     /**
+     * @var ?string
+     */
+    private ?string $storedenv = null;
+
+    /**
+     * @var bool Whether no environment is stored at all.
+     */
+    private bool $unaccepted = false;
+
+    /**
+     * Makes the double report that no environment has been accepted yet.
+     *
+     * @return void
+     */
+    public function set_unaccepted(): void {
+        $this->unaccepted = true;
+    }
+
+    /**
      * Set the environment used by the test double.
      *
      * @param ?string $originalenv
@@ -68,6 +87,7 @@ final class testable_configascode_check extends configascode_check {
      * @param ?string $storedhash
      * @param ?string $currenthash
      * @param ?int $storedtime
+     * @param ?string $storedenv
      */
     public function set_test_state(
         ?string $originalenv,
@@ -75,7 +95,8 @@ final class testable_configascode_check extends configascode_check {
         bool $bootstrapincluded,
         ?string $storedhash = null,
         ?string $currenthash = null,
-        ?int $storedtime = null
+        ?int $storedtime = null,
+        ?string $storedenv = null
     ): void {
         $this->originalenv = $originalenv;
         $this->testing = $testing;
@@ -83,6 +104,27 @@ final class testable_configascode_check extends configascode_check {
         $this->storedhash = $storedhash;
         $this->currenthash = $currenthash;
         $this->storedtime = $storedtime;
+        $this->storedenv = $storedenv;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    protected function get_stored_policy_environment(): ?string {
+        if ($this->unaccepted) {
+            return null;
+        }
+        // Unless a test names the stored environment, the node's own was accepted.
+        return $this->storedenv ?? \tool_configascode\helper::get_environment($this->originalenv);
+    }
+
+    /**
+     * Exposes the real get_stored_policy_environment implementation for integration coverage.
+     *
+     * @return ?string
+     */
+    public function get_real_stored_policy_environment(): ?string {
+        return parent::get_stored_policy_environment();
     }
 
     /**

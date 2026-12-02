@@ -15,14 +15,28 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * Hook callbacks for tool_configascode
+ * The real policy synchronisation with only the name of the bootstrap constant replaced.
  *
  * @package     tool_configascode
- * @copyright   2026 Martin Holden
- * @author      Martin Holden <8504612+martinholden@users.noreply.github.com>
- * @license     https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ * @copyright   2026 Anderson Blaine
+ * @license     http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-defined('MOODLE_INTERNAL') || die();
+namespace tool_configascode;
 
-$callbacks = [];
+/**
+ * Reads the bootstrap question through the real code, from a constant the test names.
+ */
+class constant_named_policy_sync extends policy_sync {
+    /** @var string The constant name the bootstrap question reads. */
+    public static string $constant = '';
+
+    /**
+     * Answers the constant name from the test.
+     *
+     * @return string
+     */
+    protected static function bootstrap_constant(): string {
+        return self::$constant;
+    }
+}

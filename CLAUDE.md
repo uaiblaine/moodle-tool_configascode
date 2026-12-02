@@ -9,8 +9,10 @@ Plugin context: a Moodle admin **tool** plugin ("Configuration as Code") and a *
 `lib/setup.php`; it reads the `ENV` environment variable, normalises it and includes
 `policy/common.php` and then `policy/<env>.php` (`default.php` when there is none; a testing policy
 under PHPUnit and Behat), which set `$CFG` values and `$CFG->forced_plugin_settings`, so core treats
-them as forced. Two scheduled tasks follow: `sync_policy_task` (every 15 minutes) copies the forced
-values into existing `config` and `config_plugins` rows, and `enforce_plugin_allowlist_task` (hourly)
+them as forced. Two scheduled tasks follow: `sync_policy_task` (every 15 minutes) copies the values the
+policy file declared (recorded by `classes/local/declared_policy.php`, secrets skipped) into existing
+`config` and `config_plugins` rows, failing closed without the bootstrap, on a fallback policy or on an
+environment change (`cli/acceptenvironment.php`), and `enforce_plugin_allowlist_task` (hourly)
 enables and disables plugins from the allowlist and denylist settings. It owns no tables and
 no capabilities (null privacy provider); `cli/convertpresets.php` turns a Site admin preset into a
 policy file. Supports Moodle **5.3 only** (`$plugin->requires = 2026100500`,
@@ -76,7 +78,7 @@ applypolicy.php                       included from config.php before lib/setup.
 lib.php                               tool_configascode_apply_policy(), status checks
 policy/common.php, <env>.php          the policies (PHP files under dirroot, deployed with the code)
 classes/helper.php                    ENV normalisation, policy path, testing detection
-classes/policy_sync.php               copies forced values into existing config rows; hash of the effective state
+classes/policy_sync.php               copies the declared policy values into existing rows; hash, environment, lock
 classes/plugin_allowlist.php          allowlist and denylist enforcement per plugin type
 classes/preset_converter.php, presetshelper.php   Site admin preset XML to a policy file (cli/convertpresets.php)
 classes/task/                         the two scheduled tasks, each switchable by a setting
@@ -90,8 +92,8 @@ FORK.md                               branch model, sync procedure, patch ledger
 
 - **On the dev stacks both scheduled tasks are switched off by setting**
   (`tool_configascode/sync_policy_task_enabled` and `enforce_plugin_allowlist_task_enabled` = 0): the
-  synchronisation copies every value forced in `config.php` (the stacks' `config.php` forces `$CFG->debug` and
-  others) into the shared database, where the web then sees it. Never enable them on a shared
+  stacks never include `applypolicy.php`, so the sync refuses anyway, and an allowlist run would disable
+  plugins of the shared stacks. Never enable them on a shared
   stack without the owner's word, and test the tasks through PHPUnit. The stacks' `config.php` has no
   include of `applypolicy.php`, so no policy loads there.
 - **The policy files are code, not data**: PHP under `dirroot`, included on every request, so a

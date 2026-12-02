@@ -50,7 +50,7 @@ if ($options['help']) {
 Options:
 -h, --help            Print out this help
 -s, --source          The source preset file to convert to a policy file, absolute path or relative to the Moodle root directory.
--e, --env             The environment for the policy file.
+-e, --env             The environment for the policy file (not 'common', which every policy includes).
 -r, --replace         Replace the existing policy file with the new one.
 Example:
 sudo -u www-data /usr/bin/php admin/tool/configascode/cli/convertpresets.php --source=\"/path/to/source.xml\" --env=\"PROD\" \n";
@@ -59,7 +59,7 @@ sudo -u www-data /usr/bin/php admin/tool/configascode/cli/convertpresets.php --s
     exit(0);
 }
 
-cli_heading("Convert Moodle Admin Presets to Lockdown Config Policy File");
+cli_heading(get_string('cli_convertpresets_heading', 'tool_configascode'));
 
 if ($options['source'] == false) {
     cli_error("The --source option is required.", 1);
@@ -96,8 +96,14 @@ if (file_exists($targetfile) && $options['replace']) {
 }
 
 $result = $converter->convert();
+foreach ($result['skipped'] as $skipped) {
+    cli_writeln($skipped);
+}
 if (!$result['success']) {
     cli_error($result['message'], 1);
 }
 
 cli_writeln("✓ " . $result['message']);
+foreach ($result['warnings'] as $warning) {
+    cli_writeln("! " . $warning);
+}

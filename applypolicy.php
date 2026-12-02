@@ -24,12 +24,14 @@
  */
 
 // No MOODLE_INTERNAL guard: config.php includes this file before lib/setup.php defines MOODLE_INTERNAL.
-// phpcs:ignoreFile moodle.Files.MoodleInternal.MoodleInternalGlobalState
+// phpcs:disable moodle.Files.MoodleInternal.MoodleInternalGlobalState
 
-// Read by configascode_check::has_config_bootstrap() to confirm config.php includes this file.
+// Read through \tool_configascode\helper::bootstrap_included() (keep the name in step with its
+// BOOTSTRAP_CONSTANT): the status check reports it and the policy synchronisation writes nothing without it.
 if (!defined('TOOL_CONFIGASCODE_APPLYPOLICY_INCLUDED')) {
     define('TOOL_CONFIGASCODE_APPLYPOLICY_INCLUDED', true);
 }
 
 require_once(__DIR__ . '/lib.php');
 \tool_configascode_apply_policy();
+// phpcs:enable

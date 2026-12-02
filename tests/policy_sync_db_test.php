@@ -29,9 +29,11 @@ use advanced_testcase;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
+use tool_configascode\local\declared_policy;
 
 defined('MOODLE_INTERNAL') || die();
-require_once(__DIR__ . '/fixtures/testable_policy_sync_tx_match.php');
+require_once(__DIR__ . '/fixtures/testable_policy_sync.php');
+require_once(__DIR__ . '/fixtures/recording_transaction.php');
 
 /**
  * Database-backed functional tests for tool_configascode policy synchronisation.
@@ -58,8 +60,6 @@ final class policy_sync_db_test extends advanced_testcase {
     private const CORE_OBJECT_KEY = 'phpunit_tool_configascode_objectcore';
     /** @var string Config time setting for testing. */
     private const CONFIG_TIME = 'configtime';
-    /** @var bool Test seam flag for simulated write failure. */
-    private static bool $forcewritefailure = false;
 
     /** @var array The initial state of the system. */
     private array $initialstate = [];
@@ -71,6 +71,10 @@ final class policy_sync_db_test extends advanced_testcase {
         parent::setUp();
         $this->resetAfterTest(true);
         $this->initialstate = $this->capture_state();
+        declared_policy::reset();
+        testable_policy_sync::reset();
+        // An administrator accepted 'prod', the environment of every policy these tests declare.
+        \set_config('configenv', 'prod', 'tool_configascode');
     }
 
     /**
@@ -78,6 +82,9 @@ final class policy_sync_db_test extends advanced_testcase {
      */
     protected function tearDown(): void {
         $this->restore_state($this->initialstate);
+        declared_policy::reset();
+        testable_policy_sync::reset();
+        policy_sync::set_sync_write_hook(null);
         parent::tearDown();
     }
 
@@ -106,7 +113,7 @@ final class policy_sync_db_test extends advanced_testcase {
 
         \tool_configascode\policy_sync::set_logger($logger);
         try {
-            $synced = \tool_configascode\policy_sync::sync_if_needed();
+            $synced = testable_policy_sync::sync_if_needed();
         } finally {
             \tool_configascode\policy_sync::set_logger(null);
         }
@@ -124,7 +131,7 @@ final class policy_sync_db_test extends advanced_testcase {
         $this->assertContains('Writing config value for ' . self::CORE_KEY . ' to database.', $messages);
 
         ob_start();
-        $this->assertFalse(\tool_configascode\policy_sync::sync_if_needed());
+        $this->assertFalse(testable_policy_sync::sync_if_needed());
         $output = ob_get_clean();
         $this->assertSame('', $output);
     }
@@ -132,7 +139,7 @@ final class policy_sync_db_test extends advanced_testcase {
     /**
      * Updates existing config rows and stores the new hash.
      */
-    public function test_sync_policy_db_state_if_needed_updates_existing_rows(): void {
+    public function test_sync_if_needed_updates_existing_rows(): void {
         global $DB;
 
         $this->seed_existing_rows();
@@ -146,7 +153,7 @@ final class policy_sync_db_test extends advanced_testcase {
         ]);
 
         ob_start();
-        $this->assertTrue(\tool_configascode\policy_sync::sync_if_needed());
+        $this->assertTrue(testable_policy_sync::sync_if_needed());
         $output = ob_get_clean();
         $this->assertSame('policy-core-value', $DB->get_field('config', 'value', ['name' => self::CORE_KEY]));
         $this->assertSame(
@@ -164,7 +171,7 @@ final class policy_sync_db_test extends advanced_testcase {
     /**
      * Verifies a matching policy hash does not hide manually changed database values.
      */
-    public function test_sync_policy_db_state_if_needed_repairs_values_when_hash_matches(): void {
+    public function test_sync_if_needed_repairs_values_when_hash_matches(): void {
         global $DB;
 
         $this->seed_existing_rows();
@@ -179,7 +186,7 @@ final class policy_sync_db_test extends advanced_testcase {
 
         \set_config('confighash', \tool_configascode\policy_sync::get_policy_config_hash(), 'tool_configascode');
 
-        $this->assertTrue(\tool_configascode\policy_sync::sync_if_needed());
+        $this->assertTrue(testable_policy_sync::sync_if_needed());
         $this->assertSame('policy-core-value', $DB->get_field('config', 'value', ['name' => self::CORE_KEY]));
         $this->assertSame(
             'policy-plugin-value',
@@ -191,7 +198,7 @@ final class policy_sync_db_test extends advanced_testcase {
     /**
      * Reapplies the policy when new matching rows appear in the DB.
      */
-    public function test_sync_policy_db_state_if_needed_reapplies_when_rows_appear_later(): void {
+    public function test_sync_if_needed_reapplies_when_rows_appear_later(): void {
         global $DB;
 
         $this->resetAfterTest(true);
@@ -210,7 +217,7 @@ final class policy_sync_db_test extends advanced_testcase {
                 ],
             ]);
 
-            $this->assertTrue(\tool_configascode\policy_sync::sync_if_needed());
+            $this->assertTrue(testable_policy_sync::sync_if_needed());
             $this->assertSame('policy-core-value', $DB->get_field('config', 'value', ['name' => self::CORE_KEY]));
             $this->assertSame(
                 'policy-plugin-value',
@@ -237,7 +244,7 @@ final class policy_sync_db_test extends advanced_testcase {
             \set_config(self::CORE_MISSING_KEY, 'db-missing-core-value');
             \set_config(self::PLUGIN_MISSING_KEY, 'db-missing-plugin-value', self::PLUGIN);
 
-            $this->assertTrue(\tool_configascode\policy_sync::sync_if_needed());
+            $this->assertTrue(testable_policy_sync::sync_if_needed());
             $this->assertSame('policy-missing-core-value', $DB->get_field('config', 'value', ['name' => self::CORE_MISSING_KEY]));
             $this->assertSame(
                 'policy-missing-plugin-value',
@@ -253,44 +260,40 @@ final class policy_sync_db_test extends advanced_testcase {
      * Verifies the config hash is stable when array key order changes.
      */
     public function test_get_policy_config_hash_is_stable_for_reordered_arrays(): void {
-        global $CFG;
-
         $this->resetAfterTest(true);
         $state = $this->capture_state();
 
         try {
             $this->seed_existing_rows();
-            $CFG->config_php_settings = [
+            $this->set_policy_fixture([
                 self::CORE_KEY => [
                     'b' => 2,
                     'a' => 1,
                 ],
-            ];
-            $CFG->forced_plugin_settings = [
+            ], [
                 self::PLUGIN => [
                     self::PLUGIN_KEY => [
                         'y' => 'two',
                         'x' => 'one',
                     ],
                 ],
-            ];
+            ]);
 
             $hashone = \tool_configascode\policy_sync::get_policy_config_hash();
 
-            $CFG->config_php_settings = [
+            $this->set_policy_fixture([
                 self::CORE_KEY => [
                     'a' => 1,
                     'b' => 2,
                 ],
-            ];
-            $CFG->forced_plugin_settings = [
+            ], [
                 self::PLUGIN => [
                     self::PLUGIN_KEY => [
                         'x' => 'one',
                         'y' => 'two',
                     ],
                 ],
-            ];
+            ]);
 
             $hashtwo = \tool_configascode\policy_sync::get_policy_config_hash();
 
@@ -304,8 +307,6 @@ final class policy_sync_db_test extends advanced_testcase {
      * Verifies the config hash normalises objects to arrays for hashing.
      */
     public function test_get_policy_config_hash_normalises_objects(): void {
-        global $CFG;
-
         $this->resetAfterTest(true);
         $state = $this->capture_state();
 
@@ -317,10 +318,9 @@ final class policy_sync_db_test extends advanced_testcase {
             $objectvalue->b = 2;
             $objectvalue->a = 1;
 
-            $CFG->config_php_settings = [
+            $this->set_policy_fixture([
                 self::CORE_OBJECT_KEY => $objectvalue,
-            ];
-            $CFG->forced_plugin_settings = [];
+            ], []);
 
             $hashone = \tool_configascode\policy_sync::get_policy_config_hash();
 
@@ -329,9 +329,9 @@ final class policy_sync_db_test extends advanced_testcase {
             $objectvalue2->a = 1;
             $objectvalue2->b = 2;
 
-            $CFG->config_php_settings = [
+            $this->set_policy_fixture([
                 self::CORE_OBJECT_KEY => $objectvalue2,
-            ];
+            ], []);
 
             $hashtwo = \tool_configascode\policy_sync::get_policy_config_hash();
 
@@ -344,32 +344,28 @@ final class policy_sync_db_test extends advanced_testcase {
     /**
      * Verifies the config hash ignores invalid policy payload shapes.
      *
-     * @param array|string $initialcore The initial core settings to set for the test.
+     * @param array $initialcore The initial core settings to set for the test.
      * @param array $initialplugin The initial plugin settings to set for the test.
-     * @param array|string $normalizedcore The core settings with invalid entries removed for hash comparison.
+     * @param array $normalizedcore The core settings with invalid entries removed for hash comparison.
      * @param array $normalizedplugin The plugin settings with invalid entries removed for hash comparison.
      */
     #[DataProvider('get_policy_config_hash_ignores_invalid_policy_payload_shapes')]
     public function test_get_policy_config_hash_ignores_invalid_policy_payload_shapes(
-        array|string $initialcore,
+        array $initialcore,
         array $initialplugin,
-        array|string $normalizedcore,
+        array $normalizedcore,
         array $normalizedplugin
     ): void {
-        global $CFG;
-
         $this->resetAfterTest(true);
         $state = $this->capture_state();
 
         try {
             $this->seed_existing_rows();
-            $CFG->config_php_settings = $initialcore;
-            $CFG->forced_plugin_settings = $initialplugin;
+            $this->set_policy_fixture($initialcore, $initialplugin);
 
             $hashinvalid = \tool_configascode\policy_sync::get_policy_config_hash();
 
-            $CFG->config_php_settings = $normalizedcore;
-            $CFG->forced_plugin_settings = $normalizedplugin;
+            $this->set_policy_fixture($normalizedcore, $normalizedplugin);
             $hashnormalized = \tool_configascode\policy_sync::get_policy_config_hash();
 
             $this->assertNotEmpty($hashinvalid);
@@ -407,8 +403,10 @@ final class policy_sync_db_test extends advanced_testcase {
                     ],
                 ],
             ],
-            'invalid core settings shape ignored' => [
-                'initialcore' => 'not-an-array',
+            'core settings without a row ignored' => [
+                'initialcore' => [
+                    self::CORE_MISSING_KEY => 'policy-missing-core-value',
+                ],
                 'initialplugin' => [
                     self::PLUGIN => [
                         self::PLUGIN_KEY => 'policy-plugin-value',
@@ -428,7 +426,7 @@ final class policy_sync_db_test extends advanced_testcase {
      * Verifies write_config_value handles null, arrays, objects, and missing rows.
      */
     public function test_write_config_value_handles_edge_cases(): void {
-        global $CFG, $DB;
+        global $DB;
 
         $this->resetAfterTest(true);
         $state = $this->capture_state();
@@ -437,9 +435,6 @@ final class policy_sync_db_test extends advanced_testcase {
             \set_config(self::CORE_JSON_KEY, 'existing-json');
             \set_config(self::CORE_NULL_KEY, 'existing-null');
             \set_config(self::CORE_OBJECT_KEY, 'existing-object');
-
-            $CFG->config_php_settings = [];
-            $CFG->forced_plugin_settings = [];
 
             $this->invoke_write_config_value(self::CORE_NULL_KEY, null);
             $this->assertSame('existing-null', $DB->get_field('config', 'value', ['name' => self::CORE_NULL_KEY]));
@@ -462,36 +457,29 @@ final class policy_sync_db_test extends advanced_testcase {
     /**
      * Verifies a changed policy syncs once and a sequential repeat call is skipped.
      */
-    public function test_sync_policy_db_state_if_needed_syncs_changed_policy_once_across_repeat_calls(): void {
-        global $CFG;
-
+    public function test_sync_if_needed_syncs_changed_policy_once_across_repeat_calls(): void {
         $this->resetAfterTest(true);
         $state = $this->capture_state();
 
         try {
             // Set up initial state with a known hash.
             $this->seed_existing_rows();
-            $CFG->config_php_settings = [
+            $this->set_policy_fixture([
                 self::CORE_KEY => 'initial-value',
-            ];
-            $CFG->forced_plugin_settings = [];
+            ], []);
 
             // Perform initial sync.
-            $this->assertTrue(\tool_configascode\policy_sync::sync_if_needed());
+            $this->assertTrue(testable_policy_sync::sync_if_needed());
             $initialhash = \tool_configascode\policy_sync::get_policy_config_hash();
 
-            // Change the config.
-            $CFG->config_php_settings = [
+            // Change the policy.
+            $this->set_policy_fixture([
                 self::CORE_KEY => 'changed-value',
-            ];
+            ], []);
 
             // The first call syncs the changed policy; the repeat call sees current state and skips.
-            $result1 = \tool_configascode\policy_sync::sync_if_needed();
-            $result2 = \tool_configascode\policy_sync::sync_if_needed();
-
-            // Exactly one call should perform the sync.
-            $this->assertTrue($result1 || $result2);
-            $this->assertFalse($result1 && $result2);
+            $this->assertTrue(testable_policy_sync::sync_if_needed());
+            $this->assertFalse(testable_policy_sync::sync_if_needed());
 
             // Verify final state is consistent.
             $finalhash = get_config('tool_configascode', 'confighash');
@@ -505,7 +493,7 @@ final class policy_sync_db_test extends advanced_testcase {
     /**
      * Verifies sync_if_needed writes a missing sync timestamp when the stored hash and rows already match.
      */
-    public function test_sync_policy_db_state_repairs_timestamp_when_hash_matches(): void {
+    public function test_sync_if_needed_repairs_timestamp_when_hash_matches(): void {
         $this->resetAfterTest(true);
         $state = $this->capture_state();
 
@@ -524,7 +512,7 @@ final class policy_sync_db_test extends advanced_testcase {
             \set_config('confighash', \tool_configascode\policy_sync::get_policy_config_hash(), 'tool_configascode');
             \unset_config(self::CONFIG_TIME, 'tool_configascode');
 
-            \tool_configascode\policy_sync::sync_if_needed();
+            testable_policy_sync::sync_if_needed();
 
             $this->assertIsNumeric(\get_config('tool_configascode', self::CONFIG_TIME));
         } finally {
@@ -594,69 +582,35 @@ final class policy_sync_db_test extends advanced_testcase {
     }
 
     /**
-     * Verifies the helper methods for skip and match checks cover their hash and value branches.
+     * Verifies the skip decision needs both the stored hash and the stored values to match.
      */
-    public function test_policy_sync_helpers_cover_hash_and_match_branches(): void {
-        global $DB;
-
+    public function test_should_skip_sync_needs_hash_and_values(): void {
         $this->seed_existing_rows();
         $this->set_policy_fixture([
             self::CORE_KEY => 'policy-core-value',
-            self::CORE_NULL_KEY => null,
-            'forced_plugin_settings' => 'reserved',
         ], [
             self::PLUGIN => [
                 self::PLUGIN_KEY => 'policy-plugin-value',
-                self::CORE_NULL_KEY => null,
             ],
-            'mod_assign' => 'not-an-array',
         ]);
-
         \set_config(self::CORE_KEY, 'policy-core-value');
         \set_config(self::PLUGIN_KEY, 'policy-plugin-value', self::PLUGIN);
 
         $hash = \tool_configascode\policy_sync::get_policy_config_hash();
-
         $shouldskipmethod = new \ReflectionMethod(\tool_configascode\policy_sync::class, 'should_skip_sync');
-        $shouldskipmethod->setAccessible(true);
-        $configmatchmethod = new \ReflectionMethod(\tool_configascode\policy_sync::class, 'config_values_match');
-        $configmatchmethod->setAccessible(true);
-        $pluginmatchmethod = new \ReflectionMethod(\tool_configascode\policy_sync::class, 'plugin_values_match');
-        $pluginmatchmethod->setAccessible(true);
 
         $this->assertTrue($shouldskipmethod->invoke(null, $hash, $hash));
         $this->assertFalse($shouldskipmethod->invoke(null, 'wronghash', $hash));
-        $this->assertFalse($shouldskipmethod->invoke(null, $hash, 'wronghash'));
+        $this->assertFalse($shouldskipmethod->invoke(null, false, $hash));
 
-        $this->assertTrue($configmatchmethod->invoke(null, [
-            self::CORE_KEY => 'policy-core-value',
-            self::CORE_NULL_KEY => null,
-            'forced_plugin_settings' => 'reserved',
-        ], $DB));
-        $this->assertFalse($configmatchmethod->invoke(null, [
-            self::CORE_KEY => 'different-value',
-            self::CORE_NULL_KEY => null,
-        ], $DB));
-
-        $this->assertTrue($pluginmatchmethod->invoke(null, [
-            self::PLUGIN => [
-                self::PLUGIN_KEY => 'policy-plugin-value',
-                self::CORE_NULL_KEY => null,
-            ],
-            'mod_assign' => 'not-an-array',
-        ], $DB));
-        $this->assertFalse($pluginmatchmethod->invoke(null, [
-            self::PLUGIN => [
-                self::PLUGIN_KEY => 'wrong-value',
-                self::CORE_NULL_KEY => null,
-            ],
-        ], $DB));
+        \set_config(self::PLUGIN_KEY, 'wrong-value', self::PLUGIN);
+        $this->assertFalse($shouldskipmethod->invoke(null, $hash, $hash));
     }
 
     /**
      * Verifies sync_if_needed applies changed policy values.
      */
-    public function test_sync_policy_db_state_applies_changed_values(): void {
+    public function test_sync_if_needed_applies_changed_values(): void {
         $this->resetAfterTest(true);
         $state = $this->capture_state();
 
@@ -671,7 +625,7 @@ final class policy_sync_db_test extends advanced_testcase {
             ]);
 
             \unset_config('confighash', 'tool_configascode');
-            \tool_configascode\policy_sync::sync_if_needed();
+            testable_policy_sync::sync_if_needed();
 
             $this->assertSame('changed-value', get_config('', self::CORE_KEY));
             $this->assertSame('changed-plugin-value', get_config(self::PLUGIN, self::PLUGIN_KEY));
@@ -684,7 +638,7 @@ final class policy_sync_db_test extends advanced_testcase {
      * Verifies write_policy_config_values skips non-array plugin blocks and reserved core key.
      */
     public function test_write_policy_config_values_skips_invalid_blocks_and_reserved_key(): void {
-        global $CFG, $DB;
+        global $DB;
 
         $this->resetAfterTest(true);
         $state = $this->capture_state();
@@ -693,16 +647,15 @@ final class policy_sync_db_test extends advanced_testcase {
             \set_config(self::CORE_KEY, 'db-core-value');
             \set_config(self::PLUGIN_KEY, 'db-plugin-value', self::PLUGIN);
 
-            $CFG->config_php_settings = [
+            $this->set_policy_fixture([
                 self::CORE_KEY => 'policy-core-value',
                 'forced_plugin_settings' => 'should-not-be-written',
-            ];
-            $CFG->forced_plugin_settings = [
+            ], [
                 self::PLUGIN => [
                     self::PLUGIN_KEY => 'policy-plugin-value',
                 ],
                 'mod_assign' => 'not-an-array',
-            ];
+            ]);
 
             $method = new \ReflectionMethod(\tool_configascode\policy_sync::class, 'write_policy_config_values');
             $method->setAccessible(true);
@@ -770,8 +723,7 @@ final class policy_sync_db_test extends advanced_testcase {
     /**
      * Verifies payload builder includes only existing DB rows and skips reserved/invalid blocks.
      */
-    public function test_get_policy_config_payload_filters_and_normalises_entries(): void {
-        global $CFG;
+    public function test_get_policy_config_payload_keeps_declared_rows_only(): void {
 
         $this->resetAfterTest(true);
         $state = $this->capture_state();
@@ -784,33 +736,32 @@ final class policy_sync_db_test extends advanced_testcase {
             $objectvalue->z = 9;
             $objectvalue->a = 1;
 
-            $CFG->config_php_settings = [
+            $this->set_policy_fixture([
                 self::CORE_KEY => 'policy-core-value',
                 self::CORE_MISSING_KEY => 'missing-core-should-be-ignored',
                 'forced_plugin_settings' => 'reserved-key-should-be-ignored',
                 self::CORE_OBJECT_KEY => $objectvalue,
-            ];
-            $CFG->forced_plugin_settings = [
+            ], [
                 self::PLUGIN => [
                     self::PLUGIN_KEY => ['y' => 2, 'x' => 1],
                     self::PLUGIN_MISSING_KEY => 'missing-plugin-should-be-ignored',
                 ],
                 'mod_assign' => 'not-an-array',
-            ];
+            ]);
 
             $method = new \ReflectionMethod(\tool_configascode\policy_sync::class, 'get_policy_config_payload');
             $method->setAccessible(true);
             $payload = $method->invoke(null);
 
-            $this->assertArrayHasKey('config_php_settings', $payload);
-            $this->assertArrayHasKey('forced_plugin_settings', $payload);
-            $this->assertSame('policy-core-value', $payload['config_php_settings'][self::CORE_KEY]);
-            $this->assertSame(['a' => 1, 'z' => 9], $payload['config_php_settings'][self::CORE_OBJECT_KEY]);
-            $this->assertArrayNotHasKey(self::CORE_MISSING_KEY, $payload['config_php_settings']);
-            $this->assertArrayNotHasKey('forced_plugin_settings', $payload['config_php_settings']);
-            $this->assertSame(['x' => 1, 'y' => 2], $payload['forced_plugin_settings'][self::PLUGIN][self::PLUGIN_KEY]);
-            $this->assertArrayNotHasKey(self::PLUGIN_MISSING_KEY, $payload['forced_plugin_settings'][self::PLUGIN]);
-            $this->assertArrayNotHasKey('mod_assign', $payload['forced_plugin_settings']);
+            $this->assertArrayHasKey('core', $payload);
+            $this->assertArrayHasKey('plugins', $payload);
+            $this->assertSame('policy-core-value', $payload['core'][self::CORE_KEY]);
+            $this->assertEquals($objectvalue, $payload['core'][self::CORE_OBJECT_KEY]);
+            $this->assertArrayNotHasKey(self::CORE_MISSING_KEY, $payload['core']);
+            $this->assertArrayNotHasKey('forced_plugin_settings', $payload['core']);
+            $this->assertSame(['y' => 2, 'x' => 1], $payload['plugins'][self::PLUGIN][self::PLUGIN_KEY]);
+            $this->assertArrayNotHasKey(self::PLUGIN_MISSING_KEY, $payload['plugins'][self::PLUGIN]);
+            $this->assertArrayNotHasKey('mod_assign', $payload['plugins']);
         } finally {
             $this->restore_state($state);
         }
@@ -837,103 +788,34 @@ final class policy_sync_db_test extends advanced_testcase {
     }
 
     /**
-     * Verifies append_*_payload_entries returns early when given a non-array source.
-     *
-     * @param string $methodname The method to test (append_core_payload_entries or append_plugin_payload_entries).
-     * @param array $payload The initial payload to pass by reference.
-     * @param array $expectedpayload The expected payload after the method call.
+     * Verifies a failing write rolls the transaction back and rethrows, and a successful one commits.
      */
-    #[DataProvider('append_payload_entries_returns_early_for_non_array')]
-    public function test_append_payload_entries_returns_early_for_non_array(
-        string $methodname,
-        array $payload,
-        array $expectedpayload
-    ): void {
-        $method = new \ReflectionMethod(\tool_configascode\policy_sync::class, $methodname);
-        $method->setAccessible(true);
-        $method->invokeArgs(null, [&$payload, 'not-an-array']);
+    public function test_sync_if_needed_rolls_back_and_rethrows_on_write_exception(): void {
+        global $DB;
 
-        $this->assertSame($expectedpayload, $payload);
-    }
+        $this->seed_existing_rows();
+        $this->set_policy_fixture([self::CORE_KEY => 'policy-core-value'], []);
 
-    /**
-     * Data provider for testing append payload entries early returns.
-     *
-     * @return array
-     */
-    public static function append_payload_entries_returns_early_for_non_array(): array {
-        return [
-            'core payload non-array returns early' => [
-                'methodname' => 'append_core_payload_entries',
-                'payload' => [
-                    'config_php_settings' => ['existing' => 'value'],
-                    'forced_plugin_settings' => [],
-                ],
-                'expectedpayload' => [
-                    'config_php_settings' => ['existing' => 'value'],
-                    'forced_plugin_settings' => [],
-                ],
-            ],
-            'plugin payload non-array returns early' => [
-                'methodname' => 'append_plugin_payload_entries',
-                'payload' => [
-                    'config_php_settings' => [],
-                    'forced_plugin_settings' => [self::PLUGIN => [self::PLUGIN_KEY => 'value']],
-                ],
-                'expectedpayload' => [
-                    'config_php_settings' => [],
-                    'forced_plugin_settings' => [self::PLUGIN => [self::PLUGIN_KEY => 'value']],
-                ],
-            ],
-        ];
-    }
-
-    /**
-     * Verifies sync returns false when hash matches during transactional re-check.
-     */
-    public function test_sync_policy_db_state_if_needed_returns_false_when_hash_matches_inside_transaction(): void {
-        $this->resetAfterTest(true);
-        $state = $this->capture_state();
-
+        $failing = new recording_transaction($DB);
+        testable_policy_sync::$transaction = $failing;
+        \tool_configascode\policy_sync::set_sync_write_hook(function (): void {
+            throw new \coding_exception('forced sync write failure');
+        });
         try {
-            $this->seed_existing_rows();
-            $this->set_policy_fixture([self::CORE_KEY => 'policy-core-value'], []);
-            \set_config(self::CORE_KEY, 'policy-core-value');
-            unset_config('confighash', 'tool_configascode');
-            testable_policy_sync_tx_match::reset_state();
-
-            $result = testable_policy_sync_tx_match::sync_if_needed();
-            $this->assertFalse($result);
-        } finally {
-            $this->restore_state($state);
+            testable_policy_sync::sync_if_needed();
+            $this->fail('Expected forced sync write failure was not thrown.');
+        } catch (\coding_exception $e) {
+            $this->assertStringContainsString('forced sync write failure', $e->getMessage());
         }
-    }
+        $this->assertTrue($failing->rolledback);
+        $this->assertFalse($failing->committed);
 
-    /**
-     * Verifies sync rolls back and rethrows when write step throws.
-     */
-    public function test_sync_policy_db_state_if_needed_rolls_back_and_rethrows_on_write_exception(): void {
-        $this->resetAfterTest(true);
-        $state = $this->capture_state();
-
-        try {
-            $this->seed_existing_rows();
-            $this->set_policy_fixture([self::CORE_KEY => 'policy-core-value'], []);
-            unset_config('confighash', 'tool_configascode');
-
-            \tool_configascode\policy_sync::set_sync_write_hook(function (): void {
-                throw new \Exception('forced sync write failure');
-            });
-            try {
-                \tool_configascode\policy_sync::sync_if_needed();
-                $this->fail('Expected forced sync write failure was not thrown.');
-            } catch (\Exception $e) {
-                $this->assertSame('forced sync write failure', $e->getMessage());
-            }
-        } finally {
-            \tool_configascode\policy_sync::set_sync_write_hook(null);
-            $this->restore_state($state);
-        }
+        $succeeding = new recording_transaction($DB);
+        testable_policy_sync::$transaction = $succeeding;
+        \tool_configascode\policy_sync::set_sync_write_hook(null);
+        $this->assertTrue(testable_policy_sync::sync_if_needed());
+        $this->assertTrue($succeeding->committed);
+        $this->assertFalse($succeeding->rolledback);
     }
 
     /**
@@ -979,10 +861,11 @@ final class policy_sync_db_test extends advanced_testcase {
 
             $method = new \ReflectionMethod(\tool_configascode\policy_sync::class, 'perform_policy_sync_write');
             $method->setAccessible(true);
-            $method->invoke(null, 'phpunit-test-hash-write');
+            $method->invoke(null, 'phpunit-test-hash-write', 'prod');
 
             $this->assertSame('phpunit-test-hash-write', \get_config('tool_configascode', 'confighash'));
             $this->assertIsNumeric(\get_config('tool_configascode', self::CONFIG_TIME));
+            $this->assertSame('prod', \get_config('tool_configascode', 'configenv'), 'Only acceptance records it.');
         } finally {
             $this->restore_state($state);
         }
@@ -1008,7 +891,7 @@ final class policy_sync_db_test extends advanced_testcase {
 
             $method = new \ReflectionMethod(\tool_configascode\policy_sync::class, 'perform_policy_sync_write');
             $method->setAccessible(true);
-            $method->invoke(null, 'phpunit-test-hash-hook');
+            $method->invoke(null, 'phpunit-test-hash-hook', 'prod');
 
             $this->assertTrue($hookcalled);
             $this->assertSame('phpunit-test-hash-hook', \get_config('tool_configascode', 'confighash'));
@@ -1017,15 +900,6 @@ final class policy_sync_db_test extends advanced_testcase {
             \tool_configascode\policy_sync::set_sync_write_hook(null);
             $this->restore_state($state);
         }
-    }
-
-    /**
-     * Indicates whether helper write should throw for rollback-path coverage.
-     *
-     * @return bool
-     */
-    public static function should_force_sync_write_failure(): bool {
-        return self::$forcewritefailure;
     }
 
     /**
@@ -1126,16 +1000,16 @@ final class policy_sync_db_test extends advanced_testcase {
     }
 
     /**
-     * Sets the policy fixture arrays on the global config object.
+     * Records a policy that declared these settings, as tool_configascode_apply_policy() would.
      *
-     * @param array $coresettings The core settings to set.
-     * @param array $pluginsettings The plugin settings to set.
+     * @param array $coresettings The core settings the policy declared.
+     * @param array $pluginsettings The plugin settings the policy declared.
      * @return void
      */
     private function set_policy_fixture(array $coresettings, array $pluginsettings): void {
-        global $CFG;
-
-        $CFG->config_php_settings = $coresettings;
-        $CFG->forced_plugin_settings = $pluginsettings;
+        declared_policy::reset();
+        $after = $coresettings;
+        $after['forced_plugin_settings'] = $pluginsettings;
+        declared_policy::record(['forced_plugin_settings' => []], $after, 'prod', false);
     }
 }

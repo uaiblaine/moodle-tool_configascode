@@ -73,6 +73,11 @@ final class configascode_check_db_test extends advanced_testcase {
 
         set_config('configtime', '1713350400', 'tool_configascode');
         $this->assertSame(1713350400, $check->get_real_stored_policy_time());
+
+        unset_config('configenv', 'tool_configascode');
+        $this->assertNull($check->get_real_stored_policy_environment());
+        set_config('configenv', 'prod', 'tool_configascode');
+        $this->assertSame('prod', $check->get_real_stored_policy_environment());
     }
 
     /**

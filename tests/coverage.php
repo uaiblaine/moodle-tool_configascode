@@ -53,6 +53,7 @@ return new class extends phpunit_coverage_info {
       'version.php',
       'applypolicy.php',
       'settings.php',
+      'cli/acceptenvironment.php',
       'cli/convertpresets.php',
     ];
 };

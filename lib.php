@@ -32,39 +32,45 @@
  * Loads the policy file for the current environment, or policy/default.php when that file does not exist.
  *
  * Called from config.php through applypolicy.php, before lib/setup.php, so every value the policy sets
- * becomes a forced setting. The path comes from {@see \tool_configascode\helper::get_policy_path()}.
+ * becomes a forced setting. The path comes from {@see \tool_configascode\helper::get_policy_path()}. What the
+ * include added to or changed in $CFG is recorded in {@see \tool_configascode\local\declared_policy}, with the
+ * environment and whether default.php stood in for it: the policy synchronisation writes only that.
  *
  * @param ?callable $fileexists File existence check, defaults to file_exists(); a seam for tests.
  * @param bool $forceinclude Use include instead of require_once, so a test can load a policy again in the same request.
  * @return string Absolute path of the policy file that was loaded.
- * @SuppressWarnings(PHPMD.UnusedLocalVariable)
  * @SuppressWarnings(PHPMD.BooleanArgumentFlag)
  */
 function tool_configascode_apply_policy(?callable $fileexists = null, bool $forceinclude = false): string {
     global $CFG;
-    // Unused here: the policy file included below sets values on this $CFG.
 
     require_once(__DIR__ . '/classes/helper.php');
+    require_once(__DIR__ . '/classes/local/declared_policy.php');
 
     $fileexists ??= 'file_exists';
-    $resolvedpath = \tool_configascode\helper::get_policy_path(null, null, true);
-
-    if ($fileexists($resolvedpath)) {
-        if ($forceinclude) {
-            include($resolvedpath);
-        } else {
-            require_once($resolvedpath);
-        }
-        return $resolvedpath;
+    $rawenv = getenv('ENV');
+    $rawenv = ($rawenv === false) ? null : $rawenv;
+    $resolvedpath = \tool_configascode\helper::get_policy_path($rawenv, null, true);
+    $fellback = \tool_configascode\helper::is_fallback_environment($rawenv);
+    if (!$fileexists($resolvedpath)) {
+        $resolvedpath = __DIR__ . '/policy/default.php';
+        $fellback = true;
     }
 
-    $defaultpath = __DIR__ . '/policy/default.php';
+    $before = get_object_vars($CFG);
     if ($forceinclude) {
-        include($defaultpath);
+        include($resolvedpath);
     } else {
-        require_once($defaultpath);
+        require_once($resolvedpath);
     }
-    return $defaultpath;
+    \tool_configascode\local\declared_policy::record(
+        $before,
+        get_object_vars($CFG),
+        \tool_configascode\helper::get_environment($rawenv),
+        $fellback
+    );
+
+    return $resolvedpath;
 }
 
 /**

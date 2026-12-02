@@ -73,7 +73,16 @@ class configascode_check extends check {
      * @return bool
      */
     protected function has_config_bootstrap(): bool {
-        return defined('TOOL_CONFIGASCODE_APPLYPOLICY_INCLUDED') && TOOL_CONFIGASCODE_APPLYPOLICY_INCLUDED === true;
+        return \tool_configascode\helper::bootstrap_included();
+    }
+
+    /**
+     * Returns the environment the database was last synchronised from.
+     *
+     * @return ?string Null before the first synchronisation.
+     */
+    protected function get_stored_policy_environment(): ?string {
+        return \tool_configascode\policy_sync::get_stored_environment();
     }
 
     /**
@@ -114,9 +123,11 @@ class configascode_check extends check {
      * Performs check and returns result.
      *
      * Critical when config.php does not include applypolicy.php. Otherwise a warning under PHPUnit or Behat,
-     * on the default policy, when the environment has no policy file, or when the sync task is disabled;
-     * OK in any other case. A missing policy file is reported as policy/default.php, the file
-     * {@see tool_configascode_apply_policy()} falls back to.
+     * when the ENV value is invalid or its environment has no policy file (the synchronisation then writes
+     * nothing), or on the default policy; an error when this node's environment is not the one the database
+     * was last synchronised from (the synchronisation is stopped until an administrator accepts it); a
+     * warning when the sync task is disabled; OK in any other case. A fallback is reported as
+     * policy/default.php, the file {@see tool_configascode_apply_policy()} falls back to.
      *
      * @return result
      */
@@ -134,6 +145,8 @@ class configascode_check extends check {
         $synctaskenabled = (string)get_config('tool_configascode', 'sync_policy_task_enabled') !== '0';
         $policypath = $this->get_policy_path_for_environment($originalenv, $istesting);
         $policyfileexists = file_exists($CFG->dirroot . '/' . $policypath);
+        $storedenv = $this->get_stored_policy_environment();
+        $envmatches = ($storedenv !== null && $storedenv === $env);
 
         if (!$bootstrapexists) {
             $resultstatus = result::CRITICAL;
@@ -142,18 +155,28 @@ class configascode_check extends check {
             // Tests always load the testing fixture policy; see helper::get_policy_path().
             $resultstatus = result::WARNING;
             $statussummary = get_string('policy:istesting', 'tool_configascode');
-        } else if ($policyfileexists) {
-            if ($env == 'default') {
-                $resultstatus = result::WARNING;
-                $statussummary = get_string('policy:default', 'tool_configascode');
-            } else {
-                $resultstatus = result::OK;
-                $statussummary = get_string('policy:ok', 'tool_configascode', $env);
-            }
-        } else {
+        } else if (\tool_configascode\helper::is_fallback_environment($originalenv)) {
+            $resultstatus = result::WARNING;
+            $statussummary = get_string('policy:invalidenvironment', 'tool_configascode');
+        } else if (!$policyfileexists) {
             $resultstatus = result::WARNING;
             $statussummary = get_string('policy:notfound', 'tool_configascode', $env);
             $policypath = 'admin/tool/configascode/policy/default.php';
+        } else if ($storedenv === null) {
+            $resultstatus = result::ERROR;
+            $statussummary = get_string('policy:environmentnotaccepted', 'tool_configascode');
+        } else if (!$envmatches) {
+            $resultstatus = result::ERROR;
+            $statussummary = get_string('policy:environmentmismatch', 'tool_configascode', (object)[
+                'current' => $env,
+                'stored' => $storedenv,
+            ]);
+        } else if ($env == 'default') {
+            $resultstatus = result::WARNING;
+            $statussummary = get_string('policy:default', 'tool_configascode');
+        } else {
+            $resultstatus = result::OK;
+            $statussummary = get_string('policy:ok', 'tool_configascode', $env);
         }
 
         if (!$synctaskenabled && $resultstatus !== result::CRITICAL) {
@@ -177,6 +200,8 @@ class configascode_check extends check {
             'hashmatches' => $hashmatches,
             'synctaskenabled' => $synctaskenabled,
             'synclogsurl' => $synclogsurl,
+            'storedenv' => $storedenv,
+            'envmatches' => $envmatches,
         ];
         $statusdetails = $OUTPUT->render_from_template('tool_configascode/configascode_check', $context);
         return new result($resultstatus, $statussummary, $statusdetails);

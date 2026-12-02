@@ -33,6 +33,8 @@ use core_plugin_manager;
  *
  * Only plugin types whose plugininfo class supports disabling are managed. A type named in the allowlist is
  * managed whole: its installed plugins not listed are disabled. The denylist always wins over the allowlist.
+ * Neither list disables a plugin {@see self::protected_components()} names, and neither takes a wildcard for
+ * a type that decides who can log in or call the site.
  */
 class plugin_allowlist {
     /** The plugin configuration setting name. */
@@ -40,8 +42,15 @@ class plugin_allowlist {
 
     /** The plugin denylist configuration setting name. */
     public const DENYLIST_CONFIG_NAME = 'plugindenylist';
+
+    /** Types whose 'type_*' entry would enable every plugin of them (auth_none, every web service protocol). */
+    private const NO_WILDCARD_TYPES = ['auth', 'webservice'];
+
     /** @var callable Logger callback, defaulting to a no-op. */
     private static $logger = [self::class, 'null_logger'];
+
+    /** @var array Components never disabled during the current enforce() call, by component name. */
+    private static array $protected = [];
 
     /**
      * Set the logger callback used by this service.
@@ -100,24 +109,30 @@ class plugin_allowlist {
         $plugintypes = core_component::get_plugin_types();
         $pluginmanager = core_plugin_manager::instance();
 
-        foreach ($allowlist as $type => $allowedplugins) {
-            $summary = self::enforce_allowlist_type(
-                $type,
-                $allowedplugins,
-                $denylist,
-                $plugintypes,
-                $pluginmanager,
-                $summary
-            );
-        }
+        self::$protected = static::protected_components();
+        try {
+            foreach ($allowlist as $type => $allowedplugins) {
+                $summary = self::enforce_allowlist_type(
+                    $type,
+                    $allowedplugins,
+                    $denylist,
+                    $plugintypes,
+                    $pluginmanager,
+                    $summary
+                );
+            }
 
-        $summary = self::enforce_denylist_only_entries($denylist, $plugintypes, $pluginmanager, $summary);
+            $summary = self::enforce_denylist_only_entries($denylist, $plugintypes, $pluginmanager, $summary);
+        } finally {
+            self::$protected = [];
+        }
 
         self::log('Allowlist enforcement complete. Results: ');
         self::log('Enabled: ' . $summary['enabled'] . ', Disabled: ' . $summary['disabled']
             . ', Invalid: ' . $summary['invalid'] . ', Invalid denylist: ' . $summary['invaliddeny']
             . ', Skipped types: ' . $summary['skippedtypes']
-            . ', Unknown plugins: ' . $summary['unknownplugins'] . ', Errors: ' . $summary['errors']);
+            . ', Unknown plugins: ' . $summary['unknownplugins'] . ', Protected: ' . $summary['protected']
+            . ', Errors: ' . $summary['errors']);
         return $summary;
     }
 
@@ -136,8 +151,147 @@ class plugin_allowlist {
             'invaliddeny' => count($denyinvalidentries),
             'skippedtypes' => 0,
             'unknownplugins' => 0,
+            'protected' => 0,
             'errors' => 0,
         ];
+    }
+
+    /**
+     * Components neither list may disable, whatever they say.
+     *
+     * auth_manual and auth_nologin (core keeps them enabled anyway); the authentication plugin of every site
+     * administrator, so an allowlist cannot lock the administrators out (other enabled authentication plugins
+     * stay manageable: protecting every enabled one would make an auth allowlist unable to disable anything);
+     * every enabled log store, so neither list turns the audit trail off; this plugin; and, while multi-factor
+     * authentication is on, the last enabled factor (decided at each attempt, see is_protected()).
+     *
+     * @return array Component names as keys.
+     */
+    protected static function protected_components(): array {
+        $components = [
+            'auth_manual' => true,
+            'auth_nologin' => true,
+            'tool_configascode' => true,
+        ];
+        foreach (get_admins() as $admin) {
+            $components['auth_' . $admin->auth] = true;
+        }
+        foreach (static::get_enabled_logstores() as $store) {
+            $components[$store] = true;
+        }
+        return $components;
+    }
+
+    /**
+     * Whether a plugin is protected from being disabled in the current enforce() call.
+     *
+     * @param string $type The plugin type.
+     * @param string $pluginname The plugin name.
+     * @return bool
+     */
+    private static function is_protected(string $type, string $pluginname): bool {
+        return isset(self::$protected[$type . '_' . $pluginname])
+            || static::would_leave_no_mfa_factor($type, $pluginname);
+    }
+
+    /**
+     * Whether disabling a plugin would leave multi-factor authentication switched on with no enabled factor.
+     *
+     * Read at each attempt, not once per run: a list that names every factor disables all of them but the
+     * last one asked about, and every user would then be unable to pass the second step.
+     *
+     * @param string $type The plugin type.
+     * @param string $pluginname The plugin name.
+     * @return bool
+     */
+    private static function would_leave_no_mfa_factor(string $type, string $pluginname): bool {
+        if ($type !== 'factor' || empty(get_config('tool_mfa', 'enabled'))) {
+            return false;
+        }
+        return array_diff(static::get_enabled_factor_names(), [$pluginname]) === [];
+    }
+
+    /**
+     * Names of the multi-factor authentication factors enabled now.
+     *
+     * @return string[]
+     */
+    protected static function get_enabled_factor_names(): array {
+        return array_map(
+            static fn($factor) => $factor->name,
+            \tool_mfa\plugininfo\factor::get_enabled_factors()
+        );
+    }
+
+    /**
+     * Log stores enabled now, as tool_log keeps them: component names in the enabled_stores setting.
+     *
+     * @return string[]
+     */
+    protected static function get_enabled_logstores(): array {
+        $stores = (string)get_config('tool_log', 'enabled_stores');
+        return ($stores === '') ? [] : explode(',', $stores);
+    }
+
+    /**
+     * Whether a plugin is enabled, read the way its type stores it.
+     *
+     * A filter that is off but available (TEXTFILTER_OFF) and a repository that is enabled but hidden
+     * (REPOSITORY_OFF) count as enabled, as core's lists count them. Log stores are enabled through tool_log's
+     * enabled_stores setting, which core's per-plugin state does not read.
+     *
+     * @param string $type The plugin type.
+     * @param string $pluginname The plugin name.
+     * @param string $plugininfoclass The plugin-info class name.
+     * @return bool
+     */
+    protected static function is_plugin_enabled(string $type, string $pluginname, string $plugininfoclass): bool {
+        global $CFG;
+        require_once($CFG->libdir . '/filterlib.php');
+
+        if ($type === 'logstore') {
+            return in_array('logstore_' . $pluginname, static::get_enabled_logstores(), true);
+        }
+        $state = static::get_enabled_plugin($plugininfoclass, $pluginname);
+        return match ($type) {
+            'filter' => $state !== TEXTFILTER_DISABLED,
+            'repository' => $state !== \core\plugininfo\repository::REPOSITORY_DISABLED,
+            default => $state > 0,
+        };
+    }
+
+    /**
+     * Enables or disables a plugin with the state value its type expects.
+     *
+     * Filters take TEXTFILTER_ON or TEXTFILTER_DISABLED, repositories REPOSITORY_ON or REPOSITORY_DISABLED
+     * (0 would mean enabled but hidden), log stores their component name; other types 1 or 0.
+     *
+     * @param string $type The plugin type.
+     * @param string $pluginname The plugin name.
+     * @param string $plugininfoclass The plugin-info class name.
+     * @param bool $enabled The desired state.
+     * @return bool Whether the state was changed.
+     */
+    protected static function set_plugin_enabled(
+        string $type,
+        string $pluginname,
+        string $plugininfoclass,
+        bool $enabled
+    ): bool {
+        global $CFG;
+        require_once($CFG->libdir . '/filterlib.php');
+
+        if ($type === 'logstore') {
+            return static::enable_plugin($plugininfoclass, 'logstore_' . $pluginname, (int)$enabled);
+        }
+        $state = match ($type) {
+            'filter' => $enabled ? TEXTFILTER_ON : TEXTFILTER_DISABLED,
+            'repository' => $enabled
+                ? \core\plugininfo\repository::REPOSITORY_ON
+                : \core\plugininfo\repository::REPOSITORY_DISABLED,
+            default => (int)$enabled,
+        };
+        return static::enable_plugin($plugininfoclass, $pluginname, $state);
     }
 
     /**
@@ -246,13 +400,17 @@ class plugin_allowlist {
         array $summary
     ): array {
         $desiredstate = self::resolve_desired_plugin_state($type, $pluginname, $allowedplugins, $denylist);
-        $currentstate = static::get_enabled_plugin($plugininfoclass, $pluginname);
-        if ($currentstate === $desiredstate) {
+        if (static::is_plugin_enabled($type, $pluginname, $plugininfoclass) === (bool)$desiredstate) {
+            return $summary;
+        }
+        if (!$desiredstate && self::is_protected($type, $pluginname)) {
+            $summary['protected']++;
+            self::log("Not disabling protected plugin '{$type}_{$pluginname}'.");
             return $summary;
         }
 
         try {
-            if (static::enable_plugin($plugininfoclass, $pluginname, $desiredstate)) {
+            if (static::set_plugin_enabled($type, $pluginname, $plugininfoclass, (bool)$desiredstate)) {
                 $summary[$desiredstate ? 'enabled' : 'disabled']++;
                 self::log(($desiredstate ? 'Enabled' : 'Disabled') . " plugin '{$type}_{$pluginname}'.");
             }
@@ -375,17 +533,21 @@ class plugin_allowlist {
             return $summary;
         }
 
-        if (!$plugins[$pluginname]->rootdir || !$plugins[$pluginname]->is_installed_and_upgraded()) {
+        if (!$plugins[$pluginname]->rootdir) {
             return $summary;
         }
 
-        $currentstate = static::get_enabled_plugin($plugininfoclass, $pluginname);
-        if ($currentstate === 0) {
+        if (!static::is_plugin_enabled($type, $pluginname, $plugininfoclass)) {
+            return $summary;
+        }
+        if (self::is_protected($type, $pluginname)) {
+            $summary['protected']++;
+            self::log("Not disabling protected plugin '{$type}_{$pluginname}'.");
             return $summary;
         }
 
         try {
-            if (static::enable_plugin($plugininfoclass, $pluginname, 0)) {
+            if (static::set_plugin_enabled($type, $pluginname, $plugininfoclass, false)) {
                 $summary['disabled']++;
                 self::log("Disabled plugin '{$type}_{$pluginname}' due to denylist override.");
             }
@@ -440,7 +602,8 @@ class plugin_allowlist {
      *
      * @param string $plugininfoclass The plugin-info class name.
      * @param string $pluginname The plugin name.
-     * @return int The plugin state: 1 or 0 for most types, but filters return TEXTFILTER_* and repositories REPOSITORY_* values.
+     * @return int The plugin state: 1 or 0 for most types, but filters return TEXTFILTER_* and repositories REPOSITORY_*
+     *     values; read it through is_plugin_enabled().
      */
     protected static function get_enabled_plugin(string $plugininfoclass, string $pluginname): int {
         return $plugininfoclass::get_enabled_plugin($pluginname);
@@ -451,7 +614,7 @@ class plugin_allowlist {
      *
      * @param string $plugininfoclass The plugin-info class name.
      * @param string $pluginname The plugin name.
-     * @param int $enabled The desired plugin state.
+     * @param int $enabled The state value of the plugin's type, see set_plugin_enabled().
      * @return bool Whether the state was changed.
      */
     protected static function enable_plugin(string $plugininfoclass, string $pluginname, int $enabled): bool {
@@ -524,7 +687,7 @@ class plugin_allowlist {
             }
 
             $type = substr($component, 0, -2);
-            if (!isset($plugintypes[$type])) {
+            if (!isset($plugintypes[$type]) || in_array($type, self::NO_WILDCARD_TYPES, true)) {
                 return [null, '', false];
             }
 

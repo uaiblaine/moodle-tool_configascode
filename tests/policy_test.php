@@ -70,6 +70,7 @@ final class policy_test extends basic_testcase {
             $this->assertTrue((bool)$CFG->phpunit_tool_configascode_testvalue1);
             $this->assertFalse((bool)$CFG->phpunit_tool_configascode_testvalue2);
         } finally {
+            \tool_configascode\local\declared_policy::reset();
             foreach ($backup as $prop => $value) {
                 if ($value === null) {
                     unset($CFG->$prop);

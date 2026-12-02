@@ -409,4 +409,55 @@ final class helper_test extends basic_testcase {
             ],
         ];
     }
+
+    /**
+     * Only a raw ENV that is exactly 'default' (or 'default.' and one safe suffix) is exempt from the fallback.
+     *
+     * @param ?string $env Raw ENV value.
+     * @param bool $expected Whether it counts as a fallback.
+     */
+    #[DataProvider('fallback_environment_provider')]
+    public function test_is_fallback_environment(?string $env, bool $expected): void {
+        $this->assertSame($expected, helper::is_fallback_environment($env));
+    }
+
+    /**
+     * Raw ENV values and whether they stand in for an environment they cannot have.
+     *
+     * @return array
+     */
+    public static function fallback_environment_provider(): array {
+        return [
+            'Unset' => [null, false],
+            'Empty' => ['', false],
+            'Whitespace' => ['  ', false],
+            'Exactly default' => ['default', false],
+            'Default upper case, trimmed' => [' DEFAULT ', false],
+            'Default with a safe suffix' => ['default.eu', false],
+            'Default with a safe suffix, upper case' => ['DEFAULT.x_1-b', false],
+            'Valid environment' => ['prod', false],
+            'Valid dotted environment' => ['prod.eu', false],
+            'Unsafe character after default' => ['default;x', true],
+            'Two suffixes after default' => ['default.a.b', true],
+            'Empty suffix after default' => ['default.', true],
+            'Suffix without a dot' => ['defaultx', true],
+            'Unsafe suffix after default' => ['default.a;b', true],
+            'Unsafe built-in name' => ['prod;x', true],
+            'Two suffixes after a built-in name' => ['dev.a.b', true],
+        ];
+    }
+
+    /**
+     * The keys that decide who logs in or what code runs are bootstrap keys, whatever their case.
+     */
+    public function test_bootstrap_keys_include_the_login_and_code_keys(): void {
+        $names = ['siteadmins', 'customscripts', 'themedir', 'pluginsdir', 'auth', 'registerauth', 'alternateloginurl',
+            'allowedip', 'blockedip', 'wwwroot', 'AUTH'];
+        foreach ($names as $name) {
+            $this->assertTrue(helper::is_bootstrap_key($name), $name);
+        }
+        $this->assertFalse(helper::is_bootstrap_key('sitename'));
+        $this->assertTrue(helper::has_bootstrap_prefix('dbhost'));
+        $this->assertFalse(helper::has_bootstrap_prefix('sitename'));
+    }
 }

@@ -75,7 +75,7 @@ final class configascode_check_test extends basic_testcase {
         $details = $result->get_details();
 
         $expecteddetails = [
-            'class="tool-lockdown-config-check"',
+            'class="tool_configascode-check"',
             'data-env="prod001"',
             'data-normalisedenv="prod"',
             'data-testing="yes"',
@@ -102,7 +102,7 @@ final class configascode_check_test extends basic_testcase {
         $details = $result->get_details();
 
         $expecteddetails = [
-            'class="tool-lockdown-config-check"',
+            'class="tool_configascode-check"',
             'data-env=""',
             'data-normalisedenv="default"',
             'data-testing="no"',
@@ -118,18 +118,18 @@ final class configascode_check_test extends basic_testcase {
     }
 
     /**
-     * Test get_result when an explicit default-style environment is supplied.
+     * Test get_result when an explicit default-style environment ('default.' and a suffix) is supplied.
      */
     public function test_get_result_default_style_policy(): void {
-        $result = $this->build_check('default001', false, true)->get_result();
+        $result = $this->build_check('default.eu', false, true)->get_result();
 
         $this->assertSame(result::WARNING, $result->get_status());
         $this->assertSame(get_string('policy:default', 'tool_configascode'), $result->get_summary());
         $details = $result->get_details();
 
         $expecteddetails = [
-            'class="tool-lockdown-config-check"',
-            'data-env="default001"',
+            'class="tool_configascode-check"',
+            'data-env="default.eu"',
             'data-normalisedenv="default"',
             'data-testing="no"',
             'data-config-bootstrap="yes"',
@@ -154,7 +154,7 @@ final class configascode_check_test extends basic_testcase {
         $details = $result->get_details();
 
         $expecteddetails = [
-            'class="tool-lockdown-config-check"',
+            'class="tool_configascode-check"',
             'data-env="prod001"',
             'data-normalisedenv="prod"',
             'data-testing="no"',
@@ -184,7 +184,7 @@ final class configascode_check_test extends basic_testcase {
         $details = $result->get_details();
 
         $expecteddetails = [
-            'class="tool-lockdown-config-check"',
+            'class="tool_configascode-check"',
             'data-env="' . $env . '"',
             'data-normalisedenv="' . $expectedenv . '"',
             'data-testing="no"',
@@ -210,7 +210,7 @@ final class configascode_check_test extends basic_testcase {
         $details = $result->get_details();
 
         $expecteddetails = [
-            'class="tool-lockdown-config-check"',
+            'class="tool_configascode-check"',
             'data-env="unknownenv"',
             'data-normalisedenv="unknownenv"',
             'data-testing="no"',
@@ -236,7 +236,7 @@ final class configascode_check_test extends basic_testcase {
         $details = $result->get_details();
 
         $expecteddetails = [
-            'class="tool-lockdown-config-check"',
+            'class="tool_configascode-check"',
             'data-env="prod001"',
             'data-normalisedenv="prod"',
             'data-testing="no"',
@@ -340,16 +340,74 @@ final class configascode_check_test extends basic_testcase {
     }
 
     /**
-     * Test the real bootstrap helper detects that config.php included applypolicy.php.
-     *
-     * Requires the test site's config.php to include applypolicy.php; the CI workflow adds it with
-     * moodle-plugin-ci add-config.
+     * The bootstrap reading is true only for a constant defined as true, whatever the site's config.php does.
      */
     public function test_has_config_bootstrap(): void {
-        $this->assertTrue(defined('PHPUNIT_TEST') && PHPUNIT_TEST);
+        if (!defined('TOOL_CONFIGASCODE_PHPUNIT_BOOTSTRAP_TRUE')) {
+            define('TOOL_CONFIGASCODE_PHPUNIT_BOOTSTRAP_TRUE', true);
+            define('TOOL_CONFIGASCODE_PHPUNIT_BOOTSTRAP_ONE', 1);
+        }
 
+        $this->assertTrue(\tool_configascode\helper::bootstrap_included('TOOL_CONFIGASCODE_PHPUNIT_BOOTSTRAP_TRUE'));
+        $this->assertFalse(\tool_configascode\helper::bootstrap_included('TOOL_CONFIGASCODE_PHPUNIT_BOOTSTRAP_ONE'));
+        $this->assertFalse(\tool_configascode\helper::bootstrap_included('TOOL_CONFIGASCODE_PHPUNIT_BOOTSTRAP_UNDEFINED'));
+        $this->assertSame(
+            \tool_configascode\helper::bootstrap_included(),
+            (new testable_configascode_check())->has_real_config_bootstrap()
+        );
+    }
+
+    /**
+     * A node whose environment is not the one the database follows is an error that names both.
+     */
+    public function test_get_result_environment_mismatch(): void {
         $check = new testable_configascode_check();
+        $check->set_test_state('prod001', false, true, null, null, null, 'stage');
 
-        $this->assertTrue($check->has_real_config_bootstrap());
+        $result = $check->get_result();
+
+        $this->assertSame(result::ERROR, $result->get_status());
+        $this->assertSame(
+            get_string('policy:environmentmismatch', 'tool_configascode', (object)['current' => 'prod', 'stored' => 'stage']),
+            $result->get_summary()
+        );
+        $this->assertStringContainsString('data-stored-env="stage"', $result->get_details());
+        $this->assertStringContainsString('data-env-matches="no"', $result->get_details());
+
+        $check->set_test_state('prod001', false, true, null, null, null, 'prod');
+        $result = $check->get_result();
+        $this->assertSame(result::OK, $result->get_status());
+        $this->assertStringContainsString('data-env-matches="yes"', $result->get_details());
+    }
+
+    /**
+     * An invalid ENV value is a warning that the synchronisation writes nothing, not the default policy's OK.
+     */
+    public function test_get_result_invalid_environment(): void {
+        $result = $this->build_check('prod;x', false, true)->get_result();
+
+        $this->assertSame(result::WARNING, $result->get_status());
+        $this->assertSame(get_string('policy:invalidenvironment', 'tool_configascode'), $result->get_summary());
+    }
+
+    /**
+     * While no environment has been accepted the check is an error that names the command, whatever the node's
+     * environment; once one is stored it is the node's own state again.
+     */
+    public function test_get_result_environment_not_accepted(): void {
+        foreach (['prod001', '', 'stage'] as $env) {
+            $check = $this->build_check($env, false, true);
+            $check->set_unaccepted();
+
+            $result = $check->get_result();
+
+            $this->assertSame(result::ERROR, $result->get_status(), $env);
+            $this->assertSame(get_string('policy:environmentnotaccepted', 'tool_configascode'), $result->get_summary());
+            $this->assertStringContainsString('acceptenvironment.php --run', $result->get_summary());
+            $this->assertStringContainsString('data-env-matches="no"', $result->get_details());
+        }
+
+        $result = $this->build_check('prod001', false, true)->get_result();
+        $this->assertSame(result::OK, $result->get_status());
     }
 }

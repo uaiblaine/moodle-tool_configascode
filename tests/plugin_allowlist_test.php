@@ -136,4 +136,14 @@ final class plugin_allowlist_test extends basic_testcase {
             ],
         ], $denylist);
     }
+
+    /**
+     * A wildcard for a type that decides who can log in or call the site is refused; other types keep theirs.
+     */
+    public function test_parse_refuses_wildcards_for_auth_and_webservice(): void {
+        $this->assertSame(
+            ['mod' => ['*' => true], 'auth' => ['manual' => true]],
+            plugin_allowlist::parse("auth_*\nwebservice_*\nmod_*\nauth_manual")
+        );
+    }
 }

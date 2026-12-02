@@ -57,7 +57,8 @@ final class presetshelper_test extends basic_testcase {
     public function test_construct(): void {
         $helper = new presetshelper(__DIR__ . '/fixtures/import_settings.xml');
 
-        $this->assertInstanceOf(presetshelper::class, $helper);
+        $this->assertTrue(isset($helper->load_preset()->ADMIN_SETTINGS[0]));
+        $this->assertStringContainsString(' * Source preset: import_settings.xml', $helper->get_policy_content());
     }
 
     /**
@@ -118,6 +119,12 @@ final class presetshelper_test extends basic_testcase {
         $this->assertSame('true', $helper->expose_format_value('TRUE'));
         $this->assertSame('false', $helper->expose_format_value('False'));
         $this->assertSame("'hello world'", $helper->expose_format_value('hello world'));
+        $this->assertSame('-3', $helper->expose_format_value('-3'));
+        $this->assertSame('0', $helper->expose_format_value('0'));
+        $this->assertSame("'010'", $helper->expose_format_value('010'));
+        $this->assertSame("'08'", $helper->expose_format_value('08'));
+        $this->assertSame("'1.5'", $helper->expose_format_value('1.5'));
+        $this->assertSame("'it\\'s'", $helper->expose_format_value("it's"));
     }
 
     /**
@@ -150,21 +157,6 @@ final class presetshelper_test extends basic_testcase {
         $helper = new testable_presetshelper_exposed(__DIR__ . '/fixtures/import_settings.xml');
 
         $this->assertSame(['mod_chat'], $helper->expose_build_plugin_denylist($xml));
-    }
-
-    /**
-     * Ensures string literals escape newline, quote, carriage return, and backslash characters.
-     *
-     * @return void
-     */
-    public function test_format_string_literal_escapes_special_characters(): void {
-        $helper = new testable_presetshelper_exposed(__DIR__ . '/fixtures/import_settings.xml');
-
-        $value = "line1\n\"quoted\"\r\\slash";
-        $result = $helper->expose_format_string_literal($value);
-
-        $expected = "\"line1\\n\\\"quoted\\\"\\r\\\\slash\"";
-        $this->assertSame($expected, $result);
     }
 
     /**
