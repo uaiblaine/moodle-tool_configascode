@@ -15,7 +15,7 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * Scheduled task for synchronising the active lockdown policy to the database.
+ * Scheduled task for synchronising the active policy to the database.
  *
  * @package     tool_configascode
  * @copyright   2026 Martin Holden
@@ -26,7 +26,7 @@
 namespace tool_configascode\task;
 
 /**
- * Synchronises policy-backed configuration every 15 minutes.
+ * Synchronises policy-backed configuration, every 15 minutes by default.
  */
 class sync_policy_task extends \core\task\scheduled_task {
     /**

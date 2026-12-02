@@ -27,7 +27,7 @@ namespace tool_configascode\task;
 use advanced_testcase;
 
 /**
- * Database-backed functional tests the policy synchronisation scheduled task.
+ * Database-backed functional tests for the policy synchronisation scheduled task.
  *
  * @covers \tool_configascode\task\sync_policy_task
  *
@@ -52,7 +52,7 @@ final class sync_policy_task_db_test extends advanced_testcase {
     }
 
     /**
-     * The scheduled task reconciles policy values.
+     * The scheduled task reconciles policy values, logs through mtrace() and then restores the silent logger.
      *
      * @covers \tool_configascode\task\sync_policy_task::execute
      */
@@ -99,7 +99,6 @@ final class sync_policy_task_db_test extends advanced_testcase {
             'phpunit_tool_configascode_taskvalue' => 'after',
         ];
         $CFG->forced_plugin_settings = [];
-        // Unset the task enabled setting to simulate an unset state.
         unset_config('sync_policy_task_enabled', 'tool_configascode');
         unset_config('confighash', 'tool_configascode');
 

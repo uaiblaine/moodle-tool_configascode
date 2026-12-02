@@ -32,8 +32,6 @@ use basic_testcase;
  *
  * @covers \tool_configascode\privacy\provider
  *
- * Note: execution may take many minutes especially on slower servers.
- *
  * PHP UNIT GROUPS:
  *
  * @group tool

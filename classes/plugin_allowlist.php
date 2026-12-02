@@ -29,7 +29,10 @@ use core_component;
 use core_plugin_manager;
 
 /**
- * Enforces the configured plugin allowlist.
+ * Enforces the configured plugin allowlist and denylist.
+ *
+ * Only plugin types whose plugininfo class supports disabling are managed. A type named in the allowlist is
+ * managed whole: its installed plugins not listed are disabled. The denylist always wins over the allowlist.
  */
 class plugin_allowlist {
     /** The plugin configuration setting name. */
@@ -56,7 +59,7 @@ class plugin_allowlist {
      * Parse a newline-delimited list of complete plugin component names.
      *
      * @param string $value The raw configuration value.
-     * @return array<string, array<string, bool>> Allowed plugin names indexed by plugin type.
+     * @return array<string, array<string, bool>> Allowed plugin names indexed by plugin type; a 'type_*' entry is stored as '*'.
      */
     public static function parse(string $value): array {
         [$allowlist] = self::parse_with_errors($value);
@@ -284,7 +287,9 @@ class plugin_allowlist {
     }
 
     /**
-     * Apply denylist-only overrides for explicit plugins not handled by the allowlist.
+     * Disable every denylisted plugin, including those of types the allowlist does not name.
+     *
+     * Plugins the allowlist pass has already disabled are left unchanged.
      *
      * @param array $denylist The denylist grouped by type.
      * @param array $plugintypes The known plugin types.
@@ -435,7 +440,7 @@ class plugin_allowlist {
      *
      * @param string $plugininfoclass The plugin-info class name.
      * @param string $pluginname The plugin name.
-     * @return int The plugin state.
+     * @return int The plugin state: 1 or 0 for most types, but filters return TEXTFILTER_* and repositories REPOSITORY_* values.
      */
     protected static function get_enabled_plugin(string $plugininfoclass, string $pluginname): int {
         return $plugininfoclass::get_enabled_plugin($pluginname);
@@ -457,6 +462,7 @@ class plugin_allowlist {
      * Parse a raw allowlist and retain the invalid entries for task logging.
      *
      * @param string $value The raw configuration value.
+     * @return array The parsed entries and the invalid entries, see parse_config_entries().
      */
     private static function parse_with_errors(string $value): array {
         return self::parse_config_entries($value, true);
@@ -466,6 +472,7 @@ class plugin_allowlist {
      * Parse a raw denylist and retain the invalid entries for task logging.
      *
      * @param string $value The raw configuration value.
+     * @return array The parsed entries and the invalid entries, see parse_config_entries().
      */
     private static function parse_denylist_with_errors(string $value): array {
         return self::parse_config_entries($value, false);

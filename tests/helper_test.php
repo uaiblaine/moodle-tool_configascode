@@ -23,7 +23,7 @@
  * @license     http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-// We disable the warning for invalid tags in commments so we can add
+// We disable the warning for invalid tags in comments so we can add
 // phpmd @SuppressWarnings tags to the docblocks without triggering a warning
 // in the Moodle codebase which does not use those tags.
 // phpcs:disable moodle.Commenting.ValidTags.Invalid
@@ -34,8 +34,6 @@ use basic_testcase;
 
 /**
  * Functional test for tool_configascode helper class.
- *
- * Note: execution may take many minutes especially on slower servers.
  *
  * PHP UNIT GROUPS:
  *
@@ -52,10 +50,7 @@ final class helper_test extends basic_testcase {
     private ?string $originalenv = null;
 
     /**
-     * Set up the test case before each test method is executed.
-     *
-     * This method is called before each test to initialize the test environment,
-     * set up any necessary fixtures, and prepare the test state.
+     * Saves the process ENV value and sets it to a known value for each test.
      *
      * @return void
      */
@@ -68,6 +63,11 @@ final class helper_test extends basic_testcase {
         putenv('ENV=testingenv');
     }
 
+    /**
+     * Restores the process ENV value saved by setUp(), or unsets ENV when it was unset.
+     *
+     * @return void
+     */
     protected function tearDown(): void {
         if ($this->originalenv === null) {
             putenv('ENV');
@@ -135,7 +135,7 @@ final class helper_test extends basic_testcase {
     }
 
     /**
-     * Test normalized_environment work as expected.
+     * Test normalise_environment trims, lower-cases and collapses built-in prefixes, returning 'default' for unsafe names.
      *
      * @covers \tool_configascode\helper::normalise_environment
      * @param ?string $env The environment string to test.

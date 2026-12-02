@@ -76,8 +76,6 @@ final class configascode_check_test extends basic_testcase {
         $this->assertSame(get_string('policy:istesting', 'tool_configascode'), $result->get_summary());
         $details = $result->get_details();
 
-        // Array of strings we expect to find in the details output,
-        // validating the environment detection and testing mode.
         $expecteddetails = [
             'class="tool-lockdown-config-check"',
             'data-env="prod001"',
@@ -107,8 +105,6 @@ final class configascode_check_test extends basic_testcase {
         $this->assertSame(get_string('policy:default', 'tool_configascode'), $result->get_summary());
         $details = $result->get_details();
 
-        // Array of strings we expect to find in the details output,
-        // validating the environment detection and testing mode.
         $expecteddetails = [
             'class="tool-lockdown-config-check"',
             'data-env=""',
@@ -137,8 +133,6 @@ final class configascode_check_test extends basic_testcase {
         $this->assertSame(get_string('policy:default', 'tool_configascode'), $result->get_summary());
         $details = $result->get_details();
 
-        // Array of strings we expect to find in the details output,
-        // validating the environment detection and testing mode.
         $expecteddetails = [
             'class="tool-lockdown-config-check"',
             'data-env="default001"',
@@ -167,8 +161,6 @@ final class configascode_check_test extends basic_testcase {
         $this->assertSame(get_string('policy:ok', 'tool_configascode', 'prod'), $result->get_summary());
         $details = $result->get_details();
 
-        // Array of strings we expect to find in the details output,
-        // validating the environment detection and testing mode.
         $expecteddetails = [
             'class="tool-lockdown-config-check"',
             'data-env="prod001"',
@@ -200,8 +192,6 @@ final class configascode_check_test extends basic_testcase {
         $this->assertSame(get_string('policy:ok', 'tool_configascode', $expectedenv), $result->get_summary());
         $details = $result->get_details();
 
-        // Array of strings we expect to find in the details output,
-        // validating the environment detection and testing mode.
         $expecteddetails = [
             'class="tool-lockdown-config-check"',
             'data-env="' . $env . '"',
@@ -230,8 +220,6 @@ final class configascode_check_test extends basic_testcase {
         $this->assertSame(get_string('policy:notfound', 'tool_configascode', 'unknownenv'), $result->get_summary());
         $details = $result->get_details();
 
-        // Array of strings we expect to find in the details output,
-        // validating the environment detection and testing mode.
         $expecteddetails = [
             'class="tool-lockdown-config-check"',
             'data-env="unknownenv"',
@@ -260,8 +248,6 @@ final class configascode_check_test extends basic_testcase {
         $this->assertSame(get_string('policy:bootstrapmissing', 'tool_configascode'), $result->get_summary());
         $details = $result->get_details();
 
-        // Array of strings we expect to find in the details output,
-        // validating the environment detection and testing mode.
         $expecteddetails = [
             'class="tool-lockdown-config-check"',
             'data-env="prod001"',
@@ -377,10 +363,10 @@ final class configascode_check_test extends basic_testcase {
     }
 
     /**
-     * Test the real bootstrap helper returns true as we are including the test
-     * bootstrap in this test, validating that the check is correctly detecting
-     * the presence of the configascode config bootstrap line in the config.php
-     * file used for this test suite.
+     * Test the real bootstrap helper detects that config.php included applypolicy.php.
+     *
+     * Requires the test site's config.php to include applypolicy.php; the CI workflow adds it with
+     * moodle-plugin-ci add-config.
      *
      * @covers \tool_configascode\check\configascode_check::has_config_bootstrap
      */

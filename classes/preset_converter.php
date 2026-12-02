@@ -78,12 +78,13 @@ class preset_converter {
     /**
      * Normalize source file path.
      *
-     * Handles both absolute and relative paths. For relative paths, attempts to resolve
-     * relative to the Moodle root directory.
+     * A path readable as given (absolute, or relative to the current directory) is returned with its separators
+     * normalised; any other relative path is resolved against $moodleroot. The result may still be unreadable:
+     * validate() reports that.
      *
      * @param string $sourceinput Raw source file path from CLI argument.
      * @param string $moodleroot Moodle root directory path.
-     * @return string Normalized absolute path.
+     * @return string Path to read the preset from.
      */
     public static function normalize_source_path(string $sourceinput, string $moodleroot): string {
         $sourcefile = $sourceinput;
@@ -91,10 +92,9 @@ class preset_converter {
         // Normalize directory separators for current OS.
         $sourcefile = str_replace(['\\', '/'], DIRECTORY_SEPARATOR, $sourcefile);
 
-        // Dedupe consecutive separators.
+        // Collapse doubled separators.
         $sourcefile = str_replace(DIRECTORY_SEPARATOR . DIRECTORY_SEPARATOR, DIRECTORY_SEPARATOR, $sourcefile);
 
-        // If file is readable as-is, return it.
         if (is_readable($sourcefile)) {
             return $sourcefile;
         }
@@ -104,7 +104,6 @@ class preset_converter {
             return $sourcefile;
         }
 
-        // Path is relative, try to resolve it relative to Moodle root.
         $sourcefile = ltrim($sourceinput, DIRECTORY_SEPARATOR);
         $sourcefile = str_replace(['\\', '/'], DIRECTORY_SEPARATOR, $sourcefile);
         $sourcefile = $moodleroot . DIRECTORY_SEPARATOR . $sourcefile;
@@ -118,7 +117,6 @@ class preset_converter {
      * @return array Associative array with 'valid' (bool) and 'error' (string|null).
      */
     public function validate(): array {
-        // Check source file exists and is readable.
         if (!is_readable($this->sourcefile)) {
             return [
                 'valid' => false,
@@ -126,7 +124,6 @@ class preset_converter {
             ];
         }
 
-        // Check environment is not empty.
         if (empty($this->environment)) {
             return [
                 'valid' => false,
@@ -134,7 +131,6 @@ class preset_converter {
             ];
         }
 
-        // Check target file doesn't already exist (unless replace is enabled).
         if (file_exists($this->targetfile) && !$this->replace) {
             return [
                 'valid' => false,
@@ -151,7 +147,6 @@ class preset_converter {
      * @return array Associative array with 'success' (bool), 'message' (string), and 'file' (string|null).
      */
     public function convert(): array {
-        // Validate first.
         $validation = $this->validate();
         if (!$validation['valid']) {
             return [
@@ -162,11 +157,9 @@ class preset_converter {
         }
 
         try {
-            // Create helper and generate policy content.
             $helper = new presetshelper($this->sourcefile);
             $policy = $helper->get_policy_content();
 
-            // Write to target file.
             if (file_put_contents($this->targetfile, $policy) === false) {
                 return [
                     'success' => false,
@@ -175,7 +168,6 @@ class preset_converter {
                 ];
             }
 
-            // Generate success message.
             $action = $this->replace ? 'replaced' : 'created';
             return [
                 'success' => true,

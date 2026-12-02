@@ -38,6 +38,10 @@ namespace tool_configascode;
 /**
  * Synchronises policy-backed configuration with existing database rows.
  *
+ * "Policy-backed" means each value in $CFG->config_php_settings and $CFG->forced_plugin_settings that already
+ * has a config or config_plugins row. lib/setup.php fills the first array from whatever was set before it ran:
+ * values set in config.php itself are synchronised too, not only the policy file's.
+ *
  * @SuppressWarnings(PHPMD.ExcessiveClassComplexity)
  */
 class policy_sync {
@@ -54,6 +58,8 @@ class policy_sync {
 
     /**
      * Returns the SHA256 hash of the policy-backed configuration.
+     *
+     * Covers only the settings that already have a config or config_plugins row, the ones a sync can write.
      *
      * @return string SHA256 hash.
      */
@@ -359,6 +365,9 @@ class policy_sync {
     /**
      * Persists a config value when its database row already exists.
      *
+     * The change is recorded in config_log with the old and new values unmasked, unlike a password
+     * setting saved through the admin UI.
+     *
      * @param string $name Config name.
      * @param mixed $value Config value.
      * @param ?string $plugin Plugin component, or null for core config.
@@ -378,6 +387,8 @@ class policy_sync {
 
     /**
      * Converts a policy value to the representation used in Moodle config tables.
+     *
+     * Booleans become '1' or '0', arrays and objects JSON ('' when encoding fails), null stays null.
      *
      * @param mixed $value
      * @return ?string

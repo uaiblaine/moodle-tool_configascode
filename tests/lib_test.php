@@ -33,8 +33,6 @@ require_once(__DIR__ . '/../lib.php');
 /**
  * Functional tests for tool_configascode lib functions.
  *
- * Note: execution may take many minutes especially on slower servers.
- *
  * PHP UNIT GROUPS:
  *
  * @group tool
@@ -58,6 +56,11 @@ final class lib_test extends basic_testcase {
         'phpunit_tool_configascode_testvalue2',
     ];
 
+    /**
+     * Saves the $CFG properties the testing policy sets; basic_testcase fails a test that leaves $CFG changed.
+     *
+     * @return void
+     */
     protected function setUp(): void {
         parent::setUp();
         global $CFG;
@@ -67,6 +70,11 @@ final class lib_test extends basic_testcase {
         }
     }
 
+    /**
+     * Restores the $CFG properties saved by setUp(); a property saved as null is unset.
+     *
+     * @return void
+     */
     protected function tearDown(): void {
         global $CFG;
 

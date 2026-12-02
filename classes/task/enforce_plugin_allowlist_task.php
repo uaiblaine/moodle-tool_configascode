@@ -26,7 +26,7 @@
 namespace tool_configascode\task;
 
 /**
- * Enforces the configured plugin allowlist.
+ * Enforces the configured plugin allowlist and denylist.
  */
 class enforce_plugin_allowlist_task extends \core\task\scheduled_task {
     /**
@@ -39,7 +39,7 @@ class enforce_plugin_allowlist_task extends \core\task\scheduled_task {
     }
 
     /**
-     * Enforce the plugin allowlist.
+     * Enforce the plugin allowlist and denylist, unless the task is disabled in the plugin settings.
      *
      * @return void
      */

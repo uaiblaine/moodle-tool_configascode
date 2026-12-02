@@ -23,7 +23,7 @@
  * @license     http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-// We disable the warning for invalid tags in commments so we can add
+// We disable the warning for invalid tags in comments so we can add
 // phpmd @SuppressWarnings tags to the docblocks without triggering a warning
 // in the Moodle codebase which does not use those tags.
 // phpcs:disable moodle.Commenting.ValidTags.Invalid
@@ -39,9 +39,7 @@ require_once(__DIR__ . '/fixtures/testable_presetshelper_cached.php');
 require_once(__DIR__ . '/fixtures/testable_presetshelper_exposed.php');
 
 /**
- * Functional test for tool_configascode helper class.
- *
- * Note: execution may take many minutes especially on slower servers.
+ * Functional test for the tool_configascode presetshelper class.
  *
  * PHP UNIT GROUPS:
  *
@@ -51,7 +49,7 @@ require_once(__DIR__ . '/fixtures/testable_presetshelper_exposed.php');
  */
 final class presetshelper_test extends basic_testcase {
     /**
-     * Ensures the helper stores the preset path on construction.
+     * Ensures the helper can be constructed with a preset path.
      *
      * @covers \tool_configascode\presetshelper::__construct
      * @return void
@@ -134,9 +132,7 @@ final class presetshelper_test extends basic_testcase {
      * @return void
      */
     public function test_build_plugin_denylist_filters_valid_and_invalid_entries(): void {
-        // Create a mock XML structure with various plugin entries.
-        // We use MOD as valid type that can be disabled, THEME as valid type that cannot be disabled,
-        // and BADTYPE as an invalid type.
+        // MOD supports disabling, THEME does not, and BADTYPE is not a plugin type.
         $xml = simplexml_load_string(
             '<?xml version="1.0"?>
             <PRESET>
@@ -325,25 +321,19 @@ final class presetshelper_test extends basic_testcase {
             </PRESET>'
         );
 
-        // Get the policy header and check that it contains the expected lines.
         $headerarray = $helper->expose_build_policy_header();
-        // Check that the header array exists and is not empty.
         $this->assertIsArray($headerarray);
         $this->assertNotEmpty($headerarray);
 
-        // The $header is an array of lines, convert it to a string for easier assertions.
         $headerstring = implode("\n", $headerarray);
 
         $this->assertStringContainsString('<?php', $headerstring);
         $this->assertStringContainsString('require_once', $headerstring);
 
-        // Get the denylist lines for the policy and check that it contains the expected lines.
         $denylistarray = $helper->expose_append_denylist_settings($xml, []);
-        // Check that the denylist array exists and is not empty.
         $this->assertIsArray($denylistarray);
         $this->assertNotEmpty($denylistarray);
 
-        // The $denylist is an array of lines, convert it to a string for easier assertions.
         $denyliststring = implode("\n", $denylistarray);
 
         $this->assertStringContainsString(
@@ -373,9 +363,7 @@ final class presetshelper_test extends basic_testcase {
      * @return void
      */
     public function test_build_plugin_denylist_ignores_unsupported_plugin_types(): void {
-        // Create a mock XML structure with various plugin entries.
-        // We use THEME as valid type that cannot be disabled,
-        // and BADTYPE as an invalid type.
+        // THEME does not support disabling and BADTYPE is not a plugin type.
         $xml = simplexml_load_string(
             '<?xml version="1.0"?>
             <PRESET>
@@ -402,9 +390,7 @@ final class presetshelper_test extends basic_testcase {
      * @return void
      */
     public function test_build_plugin_denylist_dedupes_duplicate_case_variants(): void {
-        // Create a mock XML structure with various plugin entries.
-        // We use MOD as valid type that can be disabled,
-        // and mix cases to ensure the denylist is case-insensitive and de-dupes duplicates.
+        // CHAT and chat name the same plugin; DATA is enabled and must stay off the denylist.
         $xml = simplexml_load_string(
             '<?xml version="1.0"?>
             <PRESET>
@@ -524,7 +510,7 @@ final class presetshelper_test extends basic_testcase {
     }
 
     /**
-     * Ensures denylist is empty when no plugins listed.
+     * Ensures no denylist block is generated when the preset lists no plugins.
      *
      * @covers \tool_configascode\presetshelper::load_preset
      * @covers \tool_configascode\presetshelper::get_policy_content
@@ -545,7 +531,7 @@ final class presetshelper_test extends basic_testcase {
     }
 
     /**
-     * Ensures denylist is empty when all plugins enabled.
+     * Ensures no denylist block is generated when every listed plugin is enabled.
      *
      * @covers \tool_configascode\presetshelper::load_preset
      * @covers \tool_configascode\presetshelper::get_policy_content
@@ -566,7 +552,7 @@ final class presetshelper_test extends basic_testcase {
     }
 
     /**
-     * Ensures denylist is empty when all plugins non-existent.
+     * Ensures no denylist block is generated when every listed plugin has an unknown plugin type.
      *
      * @covers \tool_configascode\presetshelper::load_preset
      * @covers \tool_configascode\presetshelper::get_policy_content
@@ -648,7 +634,7 @@ final class presetshelper_test extends basic_testcase {
     }
 
     /**
-     * Ensures well-formed presets with no relevant settings generate an empty policy.
+     * Ensures well-formed presets with no relevant settings generate a policy that sets no $CFG values.
      *
      * @covers \tool_configascode\presetshelper::load_preset
      * @covers \tool_configascode\presetshelper::get_policy_content

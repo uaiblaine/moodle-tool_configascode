@@ -136,7 +136,6 @@ final class preset_converter_test extends basic_testcase {
         $moodleroot = $this->tempdir;
         $relpath = 'presets/test.xml';
 
-        // Create the file so the normalization can find it.
         mkdir("$moodleroot/presets", 0777, true);
         file_put_contents("$moodleroot/presets/test.xml", '<preset/>');
 
@@ -156,7 +155,6 @@ final class preset_converter_test extends basic_testcase {
         $input = 'presets\\test.xml';
         $moodleroot = $this->tempdir;
 
-        // Create the file.
         mkdir("$moodleroot/presets", 0777, true);
         file_put_contents("$moodleroot/presets/test.xml", '<preset/>');
 
@@ -407,7 +405,7 @@ final class preset_converter_test extends basic_testcase {
     }
 
     /**
-     * Test constructor stores parameters correctly.
+     * Test the constructor accepts its parameters.
      *
      * @covers \tool_configascode\preset_converter::__construct
      * @return void
@@ -443,7 +441,6 @@ final class preset_converter_test extends basic_testcase {
      * @return void
      */
     public function test_normalize_source_path_relative_becomes_readable(): void {
-        // Create file structure: tempdir/subdir/file.xml.
         $this->create_temp_file('subdir/source.xml', '<preset/>');
 
         $result = preset_converter::normalize_source_path('subdir/source.xml', $this->tempdir);
@@ -489,7 +486,7 @@ final class preset_converter_test extends basic_testcase {
     }
 
     /**
-     * Test convert returns correct environment in success message.
+     * Test convert's success message names the action and the target path; it does not name the environment.
      *
      * @covers \tool_configascode\preset_converter::convert
      * @return void
@@ -536,9 +533,7 @@ final class preset_converter_test extends basic_testcase {
   </ADMIN_SETTINGS>
 </PRESET>');
 
-        // Create a directory where the file should be written.
-        // file_put_contents will fail when trying to write to a directory.
-        // Use replace=true to bypass validation which checks file_exists() (true for dirs).
+        // Use replace=true: validate() rejects an existing target, and file_exists() is true for a directory.
         $target = "$this->tempdir/target_is_dir";
         mkdir($target, 0777, true);
 

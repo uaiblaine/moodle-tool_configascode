@@ -40,10 +40,10 @@ namespace tool_configascode;
  */
 class helper {
     /**
-     * Returns whether a string is a safe environment name part, this implements
-     * same check as clean_param($value, PARAM_SAFEDIR) without the cleaning.
-     * We need to reimplement as moodlelib's is only available after config.php is loaded
-     * and we need to use this in code called before this occurs.
+     * Returns whether a string has only the characters PARAM_SAFEDIR keeps ([a-zA-Z0-9_-]); '' passes.
+     *
+     * Reimplemented because config.php calls this before lib/setup.php has loaded clean_param().
+     * Mirrors {@see \core\param::clean_param_value_safedir()}; keep in step.
      *
      * @param string $value Environment name part.
      * @return bool Whether the value is safe.
@@ -53,10 +53,15 @@ class helper {
     }
 
     /**
-     * Normalises a safe environment name, mapping built-in prefixes to their canonical names.
+     * Maps an environment name to the name of its policy file.
      *
-     * @param ?string $env Source environment name.
-     * @return string Normalised environment name.
+     * The name is trimmed and lower-cased. A name starting with a built-in prefix (prod, stage, dev, local,
+     * default) maps to that prefix, e.g. 'PROD001' to 'prod'; any other [a-z0-9_-] name is kept, e.g. 'qa'.
+     * A dotted name maps to its prefix only with a single dot, exactly a built-in prefix before it and a
+     * non-empty safe suffix after it, e.g. 'dev.local' to 'dev'. Empty, unsafe and other dotted names map to 'default'.
+     *
+     * @param ?string $env Source environment name, e.g. the ENV environment variable.
+     * @return string Policy name, safe to use as a file name.
      */
     public static function normalise_environment(?string $env = 'default'): string {
         if (empty($env) || trim($env) === '') {
@@ -97,7 +102,7 @@ class helper {
     /**
      * Returns the current normalised environment.
      *
-     * @param ?string $env Source environment name, or null to read ENV.
+     * @param ?string $env Source environment name, or null to read the ENV environment variable.
      * @return string Normalised environment name.
      */
     public static function get_environment(?string $env = null): string {
@@ -108,12 +113,15 @@ class helper {
     }
 
     /**
-     * Returns the policy path for an environment.
+     * Returns the policy path for an environment, without checking that the file exists.
      *
-     * @param ?string $env Source environment name, or null to read ENV.
+     * Under PHPUnit and Behat it is always tests/fixtures/testingpolicy.php, whatever the environment, so a
+     * test run never applies a site's policy; tests that need other settings set them themselves.
+     *
+     * @param ?string $env Source environment name, or null to read the ENV environment variable.
      * @param ?bool $testing Whether testing mode is active, or null to detect it.
      * @param bool $absolute Whether to return an absolute path.
-     * @return string Policy path.
+     * @return string Policy path, relative to $CFG->dirroot unless $absolute, e.g. 'admin/tool/configascode/policy/prod.php'.
      * @SuppressWarnings(PHPMD.BooleanArgumentFlag)
      */
     public static function get_policy_path(?string $env = null, ?bool $testing = null, bool $absolute = false): string {

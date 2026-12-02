@@ -31,9 +31,7 @@
 /**
  * Execute tool_configascode upgrade from the given old version.
  *
- * PHPMD flags unused parameter, but we need $oldversion parameter.
- *
- * @param int $oldversion
+ * @param int $oldversion Version of the plugin being upgraded from.
  * @return bool
  * @SuppressWarnings(PHPMD.UnusedFormalParameter)
  */

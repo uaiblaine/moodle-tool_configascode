@@ -69,7 +69,7 @@ jobs:
           # Keep a branch checkout here so git-auto-commit can write back to main cleanly.
           # The release tag itself still comes from the triggering CI run in log-ci-info.
           ref: main
-          fetch-depth: 0  # CRITICAL: Pulls all tags so the builder can calculate differences between releases
+          fetch-depth: 0  # All tags, so the generator can diff each release against the previous one
           persist-credentials: true
 
       - name: "Generate Full Release Changelog"
@@ -78,7 +78,7 @@ jobs:
           token: ${{ secrets.GITHUB_TOKEN }}
           output: CHANGELOG.md
           issues: false # Disables the "Issues" section at the bottom of the file
-          onlyLastTag: false # CRITICAL: Forces it to parse the entire history instead of just the latest tag
+          onlyLastTag: false # Parse the whole history, not only the latest tag
           stripGeneratorNotice: true # Removes the marketing footer at the bottom of the file
           addSections: '{"documentation":{"prefix":"### 📝 Documentation","labels":["documentation","docs"]},"enhancement":{"prefix":"### ✨ Enhancements","labels":["enhancement","feature"]}}'
 

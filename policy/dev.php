@@ -15,8 +15,8 @@
 // along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
 
 /**
- * The dev configascode policy, this policy file is used for
- * environments with a prefix of 'dev' (configurable via env_prefixes setting).
+ * The dev configascode policy, used when ENV starts with 'dev', e.g. 'DEV01' or 'dev.local'.
+ * The mapping is {@see \tool_configascode\helper::normalise_environment()}.
  *
  * @package     tool_configascode
  * @copyright   2026 Martin Holden
@@ -26,11 +26,10 @@
 
 // Coding standards ignored due to no config inclusion or moodle internal check.
 // phpcs:disable
-// Include common lockdown settings.
+// Include the settings shared by every policy.
 require_once(__DIR__ . '/common.php');
 
-// You can add new or override the common lockdown settings by entering
-// settings below here.
+// Add settings below here; they can override the common ones.
 
 // Set all the relevant configuration values below.
 // Use $CFG->{configsetting} for top level values.
@@ -41,9 +40,7 @@ require_once(__DIR__ . '/common.php');
 // Example:
 // $CFG->forced_plugin_settings['core_competency']['enabled'] = 0;
 
-// If adding any define statements please ensure you always check if the
-// define already exists before defining it again to avoid warnings, which
-// become exceptions IN BEHAT environment.
+// Guard each define() with a defined() check: redefining a constant raises a warning.
 // Example:
 // if (!defined('CONSTANT_NAME')) {
 //     define('CONSTANT_NAME', 'value');

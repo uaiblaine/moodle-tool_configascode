@@ -33,8 +33,6 @@ require_once(__DIR__ . '/../lib.php');
 /**
  * Functional test for tool_configascode
  *
- * Note: execution may take many minutes especially on slower servers.
- *
  * PHP UNIT GROUPS:
  *
  * @group tool
@@ -68,9 +66,8 @@ final class policy_test extends basic_testcase {
             $this->assertTrue(isset($CFG->phpunit_tool_configascode_testvalue1));
             $this->assertTrue(isset($CFG->phpunit_tool_configascode_testvalue2));
 
-            // Check the values are correct as set in the testing policy file.
-            // Moodle converts true/false to "1"/"0" when stored in config, so we
-            // need to cast to bool to validate the value is correct.
+            // Check the values are correct as set in the testing policy file. The include assigns PHP
+            // booleans; the cast would also accept the "1"/"0" strings the config table stores.
             $this->assertTrue((bool)$CFG->phpunit_tool_configascode_testvalue1);
             $this->assertFalse((bool)$CFG->phpunit_tool_configascode_testvalue2);
         } finally {

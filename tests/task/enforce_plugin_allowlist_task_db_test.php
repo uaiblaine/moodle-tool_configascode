@@ -54,7 +54,7 @@ final class enforce_plugin_allowlist_task_db_test extends advanced_testcase {
     }
 
     /**
-     * Test execute enforces the configured plugin allowlist.
+     * Test execute enforces the configured plugin allowlist, logs through mtrace() and then restores the silent logger.
      *
      * @covers \tool_configascode\task\enforce_plugin_allowlist_task::execute
      */

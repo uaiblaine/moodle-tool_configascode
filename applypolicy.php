@@ -15,7 +15,7 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * The main entry point for applying the policy based on the current environment.
+ * Applies the policy for the current environment; config.php includes this file before lib/setup.php.
  *
  * @package     tool_configascode
  * @copyright   2026 Martin Holden
@@ -23,10 +23,10 @@
  * @license     https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-// We ignore the MoodleInternal check here as this file is
-// intended to be included from other Moodle code.
+// No MOODLE_INTERNAL guard: config.php includes this file before lib/setup.php defines MOODLE_INTERNAL.
 // phpcs:ignoreFile moodle.Files.MoodleInternal.MoodleInternalGlobalState
 
+// Read by configascode_check::has_config_bootstrap() to confirm config.php includes this file.
 if (!defined('TOOL_CONFIGASCODE_APPLYPOLICY_INCLUDED')) {
     define('TOOL_CONFIGASCODE_APPLYPOLICY_INCLUDED', true);
 }

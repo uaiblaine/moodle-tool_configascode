@@ -15,7 +15,7 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * The tool_configascode Server check.
+ * System status check for tool_configascode.
  *
  * @package     tool_configascode
  * @copyright   2026 Martin Holden
@@ -29,13 +29,12 @@ use core\check\check;
 use core\check\result;
 
 /**
- * The tool_configascode Server check.
+ * Reports whether config.php applies a policy, which policy file is in force and the state of the policy sync.
  *
  * @package     tool_configascode
  * @copyright   2026 Martin Holden
  * @author      Martin Holden <8504612+martinholden@users.noreply.github.com>
  * @license     https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
-
  */
 class configascode_check extends check {
     /**
@@ -69,7 +68,7 @@ class configascode_check extends check {
     }
 
     /**
-     * Checks whether the configascode bootstrap has been included.
+     * Checks whether config.php has included applypolicy.php.
      *
      * @return bool
      */
@@ -114,14 +113,17 @@ class configascode_check extends check {
     /**
      * Performs check and returns result.
      *
+     * Critical when config.php does not include applypolicy.php. Otherwise a warning under PHPUnit or Behat,
+     * on the default policy, when the environment has no policy file, or when the sync task is disabled;
+     * OK in any other case. A missing policy file is reported as policy/default.php, the file
+     * {@see tool_configascode_apply_policy()} falls back to.
+     *
      * @return result
      */
     public function get_result(): result {
         global $OUTPUT, $CFG;
 
-        // Get the current environment, default to 'default' if not set.
         $originalenv = $this->get_original_environment();
-        // Normalise the environment to get the correct policy path.
         $env = \tool_configascode\helper::get_environment($originalenv);
         $istesting = $this->is_testing_environment();
         $bootstrapexists = $this->has_config_bootstrap();
@@ -133,16 +135,11 @@ class configascode_check extends check {
         $policypath = $this->get_policy_path_for_environment($originalenv, $istesting);
         $policyfileexists = file_exists($CFG->dirroot . '/' . $policypath);
 
-        // Get the information in the same way as the admin/tool/configascode policy path.
-        // file, then check if the corresponding policy file exists.
-        // This is to check if the expected secure configuration policy has been applied.
         if (!$bootstrapexists) {
             $resultstatus = result::CRITICAL;
             $statussummary = get_string('policy:bootstrapmissing', 'tool_configascode');
         } else if ($istesting) {
-            // During testing we want to ensure we always load the testing policy to avoid any issues with
-            // tests running in different environments and needing specific policies. If we need to test
-            // specific policies the feature file itself should set the correct config.
+            // Tests always load the testing fixture policy; see helper::get_policy_path().
             $resultstatus = result::WARNING;
             $statussummary = get_string('policy:istesting', 'tool_configascode');
         } else if ($policyfileexists) {
@@ -164,7 +161,6 @@ class configascode_check extends check {
             $statussummary = get_string('policy:synctaskdisabled', 'tool_configascode', $statussummary);
         }
 
-        // Get link to sync task logs.
         $synclogsurl = \core\task\logmanager::get_url_for_task_class('\tool_configascode\task\sync_policy_task')
                         ->out_as_local_url(true);
 

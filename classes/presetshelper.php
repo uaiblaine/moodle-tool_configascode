@@ -22,8 +22,8 @@ use SimpleXMLElement;
 /**
  * Helper to convert a Moodle admin preset XML file into a configascode policy PHP file.
  *
- * The helper accepts the path to a preset XML file, loads it through the admin presets manager,
- * and exposes the generated policy content for the ADMIN_SETTINGS section.
+ * Parses the XML itself rather than through core_adminpresets\manager, and turns the ADMIN_SETTINGS
+ * section into $CFG lines and the disabled entries of the PLUGINS section into a plugin denylist.
  *
  * @package     tool_configascode
  * @copyright   2026 Martin Holden
@@ -108,9 +108,10 @@ class presetshelper {
     }
 
     /**
-     * Generate the policy PHP content for the ADMIN_SETTINGS section.
+     * Generate the policy PHP content from the ADMIN_SETTINGS and PLUGINS sections.
      *
      * @return string Policy PHP content.
+     * @throws moodle_exception When the preset cannot be loaded, see load_preset().
      */
     public function get_policy_content(): string {
         $xml = $this->load_preset();
@@ -169,6 +170,9 @@ class presetshelper {
 
     /**
      * Append all admin settings from the preset XML into policy lines.
+     *
+     * Settings of the NONE plugin become $CFG->name lines, the others forced_plugin_settings lines. Names are
+     * lower-cased and '__' in a plugin name becomes '/', as {@see \core_adminpresets\manager::import_preset()} reads them.
      *
      * @param SimpleXMLElement $xml Parsed preset XML.
      * @param array $lines Current lines to append to.
@@ -231,6 +235,9 @@ class presetshelper {
 
     /**
      * Format a value for PHP policy output.
+     *
+     * A numeric string is written as a bare number literal, 'true' or 'false' in any case as a boolean, and
+     * anything else through var_export().
      *
      * @param string $value Raw value from the preset XML.
      * @return string The string representation of the value.
@@ -307,7 +314,7 @@ class presetshelper {
      * @param string $rawplugin The raw plugin name.
      * @param string $value The raw XML value.
      * @param array $plugintypes Known plugin types.
-     * @return string|null Normalized plugin component or null when ignored.
+     * @return string|null Lower-cased component, e.g. 'mod_forum', or null when the entry is not a valid disabled plugin.
      */
     protected function build_deny_component(string $type, string $rawplugin, string $value, array $plugintypes): ?string {
         if (trim($value) !== '0') {

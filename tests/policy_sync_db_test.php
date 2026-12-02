@@ -33,8 +33,6 @@ require_once(__DIR__ . '/fixtures/testable_policy_sync_tx_match.php');
 /**
  * Database-backed functional tests for tool_configascode policy synchronisation.
  *
- * Note: execution may take many minutes especially on slower servers.
- *
  * PHP UNIT GROUPS:
  *
  * @group tool
@@ -66,7 +64,7 @@ final class policy_sync_db_test extends advanced_testcase {
     private array $initialstate = [];
 
     /**
-     * This method is called before each test.
+     * Enables the database reset and captures the config and $CFG policy state tearDown() restores.
      */
     protected function setUp(): void {
         parent::setUp();
@@ -75,7 +73,7 @@ final class policy_sync_db_test extends advanced_testcase {
     }
 
     /**
-     * This method is called after each test.
+     * Restores the state captured in setUp().
      */
     protected function tearDown(): void {
         $this->restore_state($this->initialstate);
@@ -329,7 +327,7 @@ final class policy_sync_db_test extends advanced_testcase {
         $state = $this->capture_state();
 
         try {
-            // Set up a DB row for the object key.
+            // The hash only covers settings that already have a config row.
             \set_config(self::CORE_OBJECT_KEY, 'db-object-value');
 
             $objectvalue = new \stdClass();
@@ -528,7 +526,7 @@ final class policy_sync_db_test extends advanced_testcase {
     }
 
     /**
-     * Verifies sync_policy_db_state_if_needed updates timestamp when state already matches.
+     * Verifies sync_if_needed writes a missing sync timestamp when the stored hash and rows already match.
      *
      * @covers \tool_configascode\policy_sync::sync_if_needed
      * @covers \tool_configascode\policy_sync::get_policy_config_hash
@@ -692,7 +690,7 @@ final class policy_sync_db_test extends advanced_testcase {
     }
 
     /**
-     * Verifies sync_policy_db_state_if_needed applies changed policy values.
+     * Verifies sync_if_needed applies changed policy values.
      *
      * @covers \tool_configascode\policy_sync::sync_if_needed
      * @covers \tool_configascode\policy_sync::get_policy_config_hash
