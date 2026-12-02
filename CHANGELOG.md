@@ -3,6 +3,94 @@
 All notable changes to this fork are documented in this file. Upstream's changes are in
 [martinholden/moodle-tool_configascode](https://github.com/martinholden/moodle-tool_configascode).
 
+## [2026120102] - 2026-12-01 (fork 1.0.1+uai.2)
+
+Fixes of the external security audit of 2026-12-01 (A1, A2, M1-M4, B1-B3; ids as the audit gives them).
+
+### Security
+
+- The plugin allowlist task follows the synchronisation's environment rule whenever this node's policy
+  forces `pluginallowlist` or `plugindenylist`: without the bootstrap, on a fallback, before an environment
+  is accepted or on a node in another environment it changes no plugin and logs why. One decision,
+  `policy_sync::environment_refusal_reason()`, serves both tasks (A1).
+- The preset converter leaves out, with a message, every setting the admin tree types as a file, executable
+  or directory setting (decided as core's own preset import decides it, with a name list for plugins not
+  installed), the whole `tool_configascode` section, the names in core's `adminpresets/sensiblesettings`
+  and narrow secret names; it lists `additionalhtml*`, `enabletrusttext`, `allowobjectembed`,
+  `curlsecurity*`, `getremoteaddrconf` and `proxy*` for review (A2.1-A2.3).
+- `xsendfile`, `xsendfilealiases` and `disableupdateautodeploy` join the keys config.php owns. The converter,
+  the synchronisation and its log of refused names share one rule, `helper::is_bootstrap_name()`, so the
+  `db*`, `session_*`, `alternative_*`, `phpunit_*` and `behat_*` prefixes are refused by the synchronisation
+  too; a forced plugin key that is not a plugin name is not recorded, and a plugin name of `''` or `'0'` is
+  never written (core's `set_config()` would put it in the core table) (A2.4).
+- `applypolicy.php` answers a direct request with 403 before reading `$CFG`, and every policy and policy
+  fixture ends on a direct request before its first statement (M1).
+- The allowlist reads a multi-factor factor's own enabled setting, so a denied factor is really disabled;
+  `factor_*` is refused like `auth_*`; a factor is kept while the other enabled factors, `factor_admin` left
+  out, would weigh less than 100; a suspended administrator no longer keeps their authentication plugin
+  enabled (M2).
+- One byte that is not UTF-8 in a list is one invalid entry, not an empty list (M3).
+- `cli/acceptenvironment.php` refuses when `ENV` is not set (`sudo` drops it) unless `--expected-env`
+  names the environment the process applies; `ENV=common` is the default policy and a fallback (M4).
+- `cli/convertpresets.php` refuses an `--env` value that would silently replace `policy/default.php`; a
+  replaced policy keeps its mode without execute or world-write bits, and the reminder states the actual
+  mode (B1.1, B1.2).
+- The synchronisation never writes a value shaped like a private key or an address with a password, and
+  masks it in `config_log`; `pem`, `x509`, `pepper`, `seed`, `pat` and `pin` are secret as whole words (B2).
+- The status check never lowers an error to a warning when the sync task is off, and shows the hash and time
+  rows, not forced values (B3.1, B3.2). A Behat web request gets the testing policy before `lib/setup.php`
+  (B3.3). Comment and CLI text loses C1 and bidirectional controls (B3.6).
+- The converter's path decision is a file class in the admin tree OR a path-like name, never the class alone;
+  the name list gains the `search_solr` TLS file settings (`pathtounixsocket` is covered by `pathto*`). It falls
+  back to core's default `sensiblesettings` list when the site's is absent or empty, and lists
+  `logstore_database/db*` and plugin names ending in `host`, `url`, `server`, `endpoint` or `socket` for review
+  (A2.1, A2.3).
+- A password URL is a secret value with an empty user (`redis://:secret@host`) or a `/` in the password (B2).
+- The weight-based multi-factor guard is documented as site-wide and counting conditional factors at full
+  weight, and its log line says so (M2). The plugin-key pattern refuses a trailing newline (A2.4). The refusal
+  of `--expected-env` names the environment the node resolved (M4). Tests pin the `$CFG` object half of the
+  `applypolicy.php` guard and the Behat constants of the Behat site detection (M1, B3.3); gates g110-g122.
+
+### Upgrade notes
+
+- **Policy files a site wrote by hand need the guard line** at the top, or must start with
+  `require_once(__DIR__ . '/common.php');` (which carries it); without it the file runs on a direct request:
+
+  ```php
+  defined('TOOL_CONFIGASCODE_APPLYPOLICY_INCLUDED') || defined('MOODLE_INTERNAL') || die();
+  ```
+- **The preset converter** now refuses a setting whose name looks like a path even where the admin tree lists
+  it as text (`antivirus_clamav/pathtounixsocket`, the `search_solr` TLS files), uses core's default
+  `sensiblesettings` list when the site's is empty, and lists outbound and logging destinations of plugins for
+  review (`logstore_database/db*`, names ending in `host`, `url`, `server`, `endpoint`, `socket`).
+- **Sites that force `pluginallowlist` or `plugindenylist` in a policy file must have accepted the
+  environment** (`cli/acceptenvironment.php --run` on a node of that environment): until then, and on any
+  node whose environment is not the accepted one, the hourly allowlist task changes no plugin and logs why.
+  Lists kept only in the database apply as before.
+- **`cli/acceptenvironment.php` needs `ENV`**: run it as `sudo -u www-data ENV=prod php ...`. When `ENV` is not
+  set the script refuses unless `--expected-env=<name>` names the environment the process applies
+  (`--expected-env=default` to accept the default policy on purpose).
+- **`ENV=common` now means the default policy** and counts as a fallback, so the synchronisation writes
+  nothing on such a node; give it a real environment name.
+- **The preset converter no longer converts** file, program and directory settings, the `tool_configascode`
+  section or secrets; set those by hand (paths and secrets in `config.php`). It must run where the admin tree
+  can be built; it sets the administrator as the CLI user for that.
+- The synchronisation now also refuses core names with a `phpunit_` or `behat_` prefix, and denied factors
+  are really disabled (previously a denied factor stayed enabled without a word): check a factor denylist
+  before upgrading.
+- The allowlist task log counts a denied plugin of a type that cannot be disabled as a skipped type, and a
+  denied plugin of a type the allowlist names only once.
+- No upgrade step: no stored data changes.
+
+### Declined
+
+- B1.3 (symlink target of the converter) and B1.4 (libxml flags): refuted; `rename()` replaces a link and
+  the parser flags were tested.
+- B3.5 (pin `uaiblaine/moodle-workflows` to a commit): the fleet pins only third-party workflows that
+  receive a secret.
+- B3.7 (`MOODLE_INTERNAL` in `db/install.php`, `db/upgrade.php` and the lang files): fleet rule, those files
+  must not carry it.
+
 ## [2026120101] - 2026-12-01 (fork 1.0.1+uai.1)
 
 Fixes of the 2026-12-01 audit (S1-S10) and of the code findings of the comment audit.

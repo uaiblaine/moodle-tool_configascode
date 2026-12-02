@@ -41,12 +41,26 @@ class enforce_plugin_allowlist_task extends \core\task\scheduled_task {
     /**
      * Enforce the plugin allowlist and denylist, unless the task is disabled in the plugin settings.
      *
+     * When this node's policy forces either list, the lists come from the node, not the database: the task then
+     * changes plugins only where the policy synchronisation would write
+     * ({@see \tool_configascode\policy_sync::environment_refusal_reason()}), so a node with a missing, invalid or
+     * other ENV than the accepted one changes nothing. Lists kept only in the database are the same on every node
+     * and need no such guard.
+     *
      * @return void
      */
     public function execute(): void {
         if ((string)get_config('tool_configascode', 'enforce_plugin_allowlist_task_enabled') === '0') {
             self::log('Allowlist enforcement skipped: the scheduled task is disabled in plugin settings.');
             return;
+        }
+        if (\tool_configascode\plugin_allowlist::lists_forced_here()) {
+            $sync = $this->get_policy_sync_class();
+            $refusal = $sync::environment_refusal_reason();
+            if ($refusal !== null) {
+                self::log(get_string('allowlistrefused', 'tool_configascode', $refusal));
+                return;
+            }
         }
 
         \tool_configascode\plugin_allowlist::set_logger([self::class, 'log']);
@@ -55,6 +69,16 @@ class enforce_plugin_allowlist_task extends \core\task\scheduled_task {
         } finally {
             \tool_configascode\plugin_allowlist::set_logger(null);
         }
+    }
+
+    /**
+     * The synchronisation class whose environment decision the task follows; a seam, since its bootstrap reading
+     * depends on config.php.
+     *
+     * @return string A class name of policy_sync or a subclass.
+     */
+    protected function get_policy_sync_class(): string {
+        return \tool_configascode\policy_sync::class;
     }
 
     /**

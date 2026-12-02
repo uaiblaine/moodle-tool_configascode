@@ -460,4 +460,78 @@ final class helper_test extends basic_testcase {
         $this->assertTrue(helper::has_bootstrap_prefix('dbhost'));
         $this->assertFalse(helper::has_bootstrap_prefix('sitename'));
     }
+
+    /**
+     * One rule names config.php's settings: a key or a prefix; the download and deploy keys are among them.
+     */
+    public function test_is_bootstrap_name(): void {
+        $names = ['wwwroot', 'dbsessions', 'session_handler_class', 'alternative_file_system_class', 'xsendfile',
+            'XSENDFILEALIASES', 'disableupdateautodeploy', 'phpunit_dataroot', 'behat_wwwroot'];
+        foreach ($names as $name) {
+            $this->assertTrue(helper::is_bootstrap_name($name), $name);
+        }
+        $this->assertFalse(helper::is_bootstrap_name('sitename'));
+        $this->assertFalse(helper::is_bootstrap_name('enablebadges'));
+    }
+
+    /**
+     * The shared policy is not an environment: 'common' is the default policy and a fallback, as an invalid name
+     * is; a name that only starts with it is an environment of its own.
+     */
+    public function test_common_is_not_an_environment(): void {
+        $this->assertSame('default', helper::normalise_environment('common'));
+        $this->assertSame('default', helper::normalise_environment(' COMMON '));
+        $this->assertTrue(helper::is_fallback_environment('common'));
+        $this->assertSame('commons', helper::normalise_environment('commons'));
+        $this->assertFalse(helper::is_fallback_environment('commons'));
+    }
+
+    /**
+     * Before lib/setup.php a request to the Behat site is recognised as lib/setup.php will recognise it: host, port
+     * and path of $CFG->behat_wwwroot; another host, port or path, a site without Behat and a CLI process are not.
+     */
+    public function test_is_behat_site_before_setup(): void {
+        $cfg = (object)['behat_wwwroot' => 'http://behat.example:8080/m', 'behat_dataroot' => '/d', 'behat_prefix' => 'b_'];
+        $request = ['REMOTE_ADDR' => '10.0.0.1', 'HTTP_HOST' => 'behat.example:8080', 'SERVER_PORT' => '8080',
+            'SCRIPT_NAME' => '/m/login/index.php'];
+
+        $this->assertTrue(helper::is_behat_site($cfg, $request));
+        $this->assertFalse(helper::is_behat_site($cfg, ['HTTP_HOST' => 'www.example:8080'] + $request));
+        $this->assertFalse(helper::is_behat_site($cfg, ['SERVER_PORT' => '80'] + $request));
+        $this->assertFalse(helper::is_behat_site($cfg, ['SCRIPT_NAME' => '/other/index.php'] + $request));
+        $this->assertFalse(helper::is_behat_site($cfg, array_diff_key($request, ['REMOTE_ADDR' => true])));
+        $this->assertFalse(helper::is_behat_site((object)[], $request));
+
+        $https = (object)['behat_wwwroot' => 'https://behat.example'];
+        $this->assertTrue(helper::is_behat_site($https, ['HTTP_HOST' => 'behat.example', 'SERVER_PORT' => '443'] + $request));
+    }
+
+    /**
+     * is_testing() asks the Behat detection that works before lib/setup.php: a request to $CFG->behat_wwwroot is a
+     * test, the same request to another host is not.
+     */
+    public function test_is_testing_recognises_a_behat_request_before_setup(): void {
+        global $CFG;
+        $cfgbefore = $CFG->behat_wwwroot ?? null;
+        $serverbefore = $_SERVER;
+        $CFG->behat_wwwroot = 'http://behat.example:8080';
+        $_SERVER = ['REMOTE_ADDR' => '10.0.0.1', 'HTTP_HOST' => 'behat.example:8080', 'SERVER_PORT' => '8080',
+            'SCRIPT_NAME' => '/index.php'] + $_SERVER;
+
+        try {
+            $behat = helper::is_testing(null, false);
+            $_SERVER['HTTP_HOST'] = 'www.example:8080';
+            $other = helper::is_testing(null, false);
+        } finally {
+            $_SERVER = $serverbefore;
+            if ($cfgbefore === null) {
+                unset($CFG->behat_wwwroot);
+            } else {
+                $CFG->behat_wwwroot = $cfgbefore;
+            }
+        }
+
+        $this->assertTrue($behat);
+        $this->assertFalse($other);
+    }
 }

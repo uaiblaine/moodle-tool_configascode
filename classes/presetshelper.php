@@ -29,6 +29,11 @@ use SimpleXMLElement;
  * through var_export(): names are checked against a strict pattern, bootstrap keys are refused, the source
  * path appears only as a cleaned base name, and the whole text is tokenised before it is returned.
  *
+ * A forced value wins over the database at once, so the conversion is where an untrusted preset is judged:
+ * settings that name a file or program on the server, this plugin's own settings and secrets are left out
+ * with a message, and settings that put markup on every page or steer outbound requests are kept with a
+ * message asking for a review.
+ *
  * @package     tool_configascode
  * @copyright   2026 Martin Holden
  * @author      Martin Holden <8504612+martinholden@users.noreply.github.com>
@@ -44,11 +49,67 @@ class presetshelper {
     /** @var string[] What the conversion skipped and why, for the CLI to print. */
     protected array $messages = [];
 
+    /** @var ?array Admin setting classes by 'plugin/name', read once from the admin tree. */
+    protected ?array $settingclasses = null;
+
     /** A setting name, as config and config_plugins hold them. */
     private const SETTING_NAME_PATTERN = '/^[a-z][a-z0-9_]*$/';
 
     /** A plugin name: frankenstyle, a legacy config_plugins name (backup, quiz), or core's 'a/b' preset form. */
     private const PLUGIN_NAME_PATTERN = '/^[a-z][a-z0-9_]*(\/[a-z][a-z0-9_]*)?$/';
+
+    /**
+     * Names of path settings, by plugin ('*' for any plugin). A setting the admin tree types as a file is a path
+     * setting whatever its name; a name here makes it one whatever its class, since plugins declare file and
+     * socket paths as plain text settings ({@see self::is_path_setting()}).
+     */
+    private const PATH_NAME_PATTERNS = [
+        '*' => '/^pathto|^(?:alternate)?ssl_(?:cert|key|cainfo|capath)$/',
+        'none' => '/^(?:aspellpath|geoip2file)$/',
+        'filter_tex' => '/^path/',
+        'filter_algebra' => '/^path/',
+        'enrol_flatfile' => '/^location$/',
+    ];
+
+    /**
+     * Narrow secret names the converter leaves out besides core's adminpresets/sensiblesettings list. Narrower
+     * than {@see policy_sync::SECRET_PATTERN}, which would drop passwordpolicy and minpasswordlength.
+     */
+    private const SECRET_NAME_PATTERN = '/_pass|pass$|password$|_pw$|secret|token|apikey|salt/';
+
+    /** Core settings kept but listed for review: markup on every page, trusted text, outbound requests, client addresses. */
+    private const REVIEW_CORE_PATTERN = '/^(?:additionalhtml|curlsecurity|proxy)'
+        . '|^(?:enabletrusttext|allowobjectembed|getremoteaddrconf)$/';
+
+    /** Plugin settings kept but listed for review, by plugin ('*' for any plugin): destinations the plugin connects to or logs to. */
+    private const REVIEW_PLUGIN_PATTERNS = [
+        '*' => '/(?:host|url|server|endpoint|socket)$/',
+        'logstore_database' => '/^db/',
+    ];
+
+    /**
+     * Core's default adminpresets/sensiblesettings (admin/settings/security.php), used when the site's own list is
+     * absent or empty so an unconfigured list does not let the secrets of core and its plugins through.
+     */
+    private const SENSIBLE_SETTINGS_DEFAULT = 'recaptchapublickey@@none, recaptchaprivatekey@@none, googlemapkey3@@none, '
+        . 'secretphrase@@url, cronremotepassword@@none, smtpuser@@none, '
+        . 'smtppass@@none, proxypassword@@none, quizpassword@@quiz, allowedip@@none, blockedip@@none, '
+        . 'dbpass@@logstore_database, messageinbound_hostpass@@none, '
+        . 'pass@@auth_db, bind_pw@@auth_ldap, '
+        . 'dbpass@@enrol_database, bind_pw@@enrol_ldap, '
+        . 'server_password@@search_solr, ssl_keypassword@@search_solr, '
+        . 'alternateserver_password@@search_solr, alternatessl_keypassword@@search_solr, '
+        . 'test_password@@cachestore_redis, password@@mlbackend_python, '
+        . 'badges_badgesalt@@none, calendar_exportsalt@@none, '
+        . 'bigbluebuttonbn_shared_secret@@none, apikey@@tiny_premium, '
+        . 'matrixaccesstoken@@communication_matrix, api_secret@@factor_sms';
+
+    /** C0, DEL, C1, the Arabic letter mark and the bidirectional marks, embeddings, overrides and isolates. */
+    private const CONTROL_CHARACTERS = '/[\x{0000}-\x{001F}\x{007F}-\x{009F}\x{061C}\x{200E}\x{200F}'
+        . '\x{202A}-\x{202E}\x{2066}-\x{2069}]/u';
+
+    /** This plugin: its lists and task switches are set by hand in the policy, never from a preset. */
+    private const OWN_COMPONENT = 'tool_configascode';
 
     /** Names a generated policy may call or use as constants; anything else fails the token check. */
     private const ALLOWED_IDENTIFIERS = ['implode', 'true', 'false', 'null'];
@@ -244,11 +305,17 @@ class presetshelper {
     /**
      * Returns text safe to put in a comment or a CLI line: control characters and comment ends removed.
      *
+     * C0, DEL, C1 (a terminal reads U+009B as an escape sequence) and the bidirectional controls that can
+     * make a line read as other code than it is. Text that is not valid UTF-8 keeps only printable ASCII.
+     *
      * @param string $value Text taken from the preset (a file name, an element name).
      * @return string
      */
     protected static function clean_comment_text(string $value): string {
-        $value = preg_replace('/[\x00-\x1F\x7F]/u', '', $value) ?? '';
+        if (!mb_check_encoding($value, 'UTF-8')) {
+            $value = preg_replace('/[^\x20-\x7E]/', '', $value) ?? '';
+        }
+        $value = preg_replace(self::CONTROL_CHARACTERS, '', $value) ?? '';
         while (str_contains($value, '*/')) {
             $value = str_replace('*/', '', $value);
         }
@@ -262,7 +329,106 @@ class presetshelper {
      * @return bool
      */
     protected static function is_bootstrap_key(string $name): bool {
-        return helper::is_bootstrap_key($name) || helper::has_bootstrap_prefix($name);
+        return helper::is_bootstrap_name($name);
+    }
+
+    /**
+     * Whether a setting names a file, a program or a directory on the server.
+     *
+     * A path setting is one whose admin setting class is admin_setting_configfile or a subclass (executable,
+     * directory), the classes core's own preset import guards, or whose name matches
+     * {@see self::PATH_NAME_PATTERNS}: the tree's class never clears a path-like name, because plugins list such
+     * settings as configtext (antivirus_clamav/pathtounixsocket, search_solr/ssl_cert).
+     *
+     * @param string $plugin Plugin name, 'none' for core.
+     * @param string $setting Setting name.
+     * @return bool
+     */
+    protected function is_path_setting(string $plugin, string $setting): bool {
+        global $CFG;
+        require_once($CFG->libdir . '/adminlib.php');
+        $classes = $this->get_admin_setting_classes();
+        $key = $plugin . '/' . $setting;
+        if (isset($classes[$key]) && is_a($classes[$key], \admin_setting_configfile::class, true)) {
+            return true;
+        }
+        foreach ([$plugin, '*'] as $scope) {
+            if (isset(self::PATH_NAME_PATTERNS[$scope]) && preg_match(self::PATH_NAME_PATTERNS[$scope], $setting) === 1) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * The class of every admin setting the admin tree lists, by 'plugin/name' ('none' for core).
+     *
+     * Read once per conversion from the full tree, as the current user sees it: cli/convertpresets.php runs as
+     * the administrator, so the tree holds every settings page. For anyone else the tree would hold almost no
+     * settings page, so it is not built and every setting is judged by name.
+     *
+     * @return array<string, string>
+     */
+    protected function get_admin_setting_classes(): array {
+        global $CFG;
+        if ($this->settingclasses === null) {
+            $this->settingclasses = [];
+            if (has_capability('moodle/site:config', \context_system::instance())) {
+                require_once($CFG->libdir . '/adminlib.php');
+                $this->collect_setting_classes(admin_get_root(false, true)->children);
+            }
+        }
+        return $this->settingclasses;
+    }
+
+    /**
+     * Adds the settings of an admin tree branch to the class map.
+     *
+     * @param array $children Children of an admin category.
+     * @return void
+     */
+    private function collect_setting_classes(array $children): void {
+        foreach ($children as $child) {
+            if ($child instanceof \admin_category) {
+                $this->collect_setting_classes($child->children);
+            } else if ($child instanceof \admin_settingpage) {
+                foreach ($child->settings as $setting) {
+                    $plugin = ($setting->plugin === '' || $setting->plugin === null) ? 'none' : $setting->plugin;
+                    $this->settingclasses[$plugin . '/' . $setting->name] = get_class($setting);
+                }
+            }
+        }
+    }
+
+    /**
+     * Whether a plugin setting steers an outbound or logging destination, so the policy is converted with a review message.
+     *
+     * @param string $plugin Plugin name.
+     * @param string $setting Setting name.
+     * @return bool
+     */
+    protected static function needs_plugin_review(string $plugin, string $setting): bool {
+        foreach ([$plugin, '*'] as $scope) {
+            if (isset(self::REVIEW_PLUGIN_PATTERNS[$scope]) && preg_match(self::REVIEW_PLUGIN_PATTERNS[$scope], $setting) === 1) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Whether a setting holds a secret: in core's adminpresets/sensiblesettings list (the default list when the
+     * site's is absent or empty), or a narrow secret name.
+     *
+     * @param string $plugin Plugin name, 'none' for core.
+     * @param string $setting Setting name.
+     * @return bool
+     */
+    protected static function is_secret_setting(string $plugin, string $setting): bool {
+        $configured = trim((string)get_config('adminpresets', 'sensiblesettings'));
+        $sensible = array_map('trim', explode(',', ($configured === '') ? self::SENSIBLE_SETTINGS_DEFAULT : $configured));
+        return in_array($setting . '@@' . $plugin, $sensible, true)
+            || preg_match(self::SECRET_NAME_PATTERN, $setting) === 1;
     }
 
     /**
@@ -311,7 +477,9 @@ class presetshelper {
      *
      * Settings of the NONE plugin become $CFG->name lines, the others forced_plugin_settings lines. Names are
      * lower-cased and '__' in a plugin name becomes '/', as {@see \core_adminpresets\manager::import_preset()} reads them.
-     * A name outside SETTING_NAME_PATTERN or PLUGIN_NAME_PATTERN, and a core bootstrap key, is skipped with a message.
+     * Skipped with a message, in this order: a name outside SETTING_NAME_PATTERN or PLUGIN_NAME_PATTERN, this
+     * plugin's whole section, a core bootstrap name, a path setting, a secret. A setting of REVIEW_CORE_PATTERN
+     * is kept with a message.
      *
      * @param SimpleXMLElement $xml Parsed preset XML.
      * @param array $lines Current lines to append to.
@@ -332,6 +500,10 @@ class presetshelper {
                 $this->messages[] = "Skipped plugin '" . self::clean_comment_text($plugin) . "': not a valid plugin name.";
                 continue;
             }
+            if ($plugin === self::OWN_COMPONENT) {
+                $this->messages[] = "Skipped plugin '" . self::OWN_COMPONENT . "': set its lists and tasks by hand in the policy.";
+                continue;
+            }
 
             $settings = $pluginsettings->SETTINGS;
             if (!isset($settings[0])) {
@@ -346,15 +518,32 @@ class presetshelper {
                     $this->messages[] = "Skipped setting '{$label}': not a valid setting name.";
                     continue;
                 }
+                if ($plugin === 'none' && self::is_bootstrap_key($setting)) {
+                    $this->messages[] = "Skipped setting '{$label}': config.php owns it.";
+                    continue;
+                }
+                if ($this->is_path_setting($plugin, $setting)) {
+                    $this->messages[] = "Skipped setting '{$label}': it names a file or program on the server; "
+                        . "set it in config.php after checking it.";
+                    continue;
+                }
+                if (self::is_secret_setting($plugin, $setting)) {
+                    $this->messages[] = "Skipped setting '{$label}': it holds a secret; keep it in config.php.";
+                    continue;
+                }
                 if ($plugin === 'none') {
-                    if (self::is_bootstrap_key($setting)) {
-                        $this->messages[] = "Skipped setting '{$label}': config.php owns it.";
-                        continue;
+                    if (preg_match(self::REVIEW_CORE_PATTERN, $setting) === 1) {
+                        $this->messages[] = "Review setting '{$label}' before deploying the policy: it puts markup on "
+                            . "every page or steers outbound requests or client addresses.";
                     }
                     $lines[] = '$CFG->' . $setting . ' = ' . $this->format_value($value) . ';';
                     continue;
                 }
 
+                if (self::needs_plugin_review($plugin, $setting)) {
+                    $this->messages[] = "Review setting '{$label}' before deploying the policy: it steers an outbound "
+                        . "connection or a logging destination.";
+                }
                 $lines[] = '$CFG->forced_plugin_settings[' . var_export($plugin, true) . '][' . var_export($setting, true)
                     . '] = ' . $this->format_value($value) . ';';
             }

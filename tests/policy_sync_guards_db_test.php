@@ -45,21 +45,21 @@ require_once(__DIR__ . '/fixtures/recording_transaction.php');
 #[Group('tool_configascode')]
 final class policy_sync_guards_db_test extends advanced_testcase {
     /** A core setting the policy declares. */
-    private const DECLARED = 'phpunit_tool_configascode_declared';
+    private const DECLARED = 'tool_configascode_test_declared';
     /** A core setting config.php forces outside the policy. */
-    private const CONFIGONLY = 'phpunit_tool_configascode_configonly';
+    private const CONFIGONLY = 'tool_configascode_test_configonly';
     /** A core setting whose name looks secret. */
-    private const SECRET = 'phpunit_tool_configascode_smtppass';
+    private const SECRET = 'tool_configascode_test_smtppass';
     /** A core setting whose name is masked in the log but is not secret. */
-    private const SENSITIVE = 'phpunit_tool_configascode_licensecode';
+    private const SENSITIVE = 'tool_configascode_test_licensecode';
     /** A plugin the tests write settings of. */
     private const PLUGIN = 'mod_forum';
     /** A plugin setting the policy declares. */
-    private const PLUGINDECLARED = 'phpunit_tool_configascode_plugindeclared';
+    private const PLUGINDECLARED = 'tool_configascode_test_plugindeclared';
     /** A plugin setting config.php forces outside the policy. */
-    private const PLUGINCONFIGONLY = 'phpunit_tool_configascode_pluginconfigonly';
+    private const PLUGINCONFIGONLY = 'tool_configascode_test_pluginconfigonly';
     /** A plugin setting whose name looks secret. */
-    private const PLUGINSECRET = 'phpunit_tool_configascode_bind_pw';
+    private const PLUGINSECRET = 'tool_configascode_test_bind_pw';
 
     /** @var string[] Messages the synchronisation logged. */
     private array $messages = [];
@@ -604,15 +604,239 @@ final class policy_sync_guards_db_test extends advanced_testcase {
      * Asserts accept_environment() throws the given refusal and leaves the stored environment alone.
      *
      * @param string $errorcode Expected error code.
+     * @param ?string $expected The environment passed as expected.
      * @return void
      */
-    private function assert_accept_refused(string $errorcode): void {
+    private function assert_accept_refused(string $errorcode, ?string $expected = null): void {
         try {
-            testable_policy_sync::accept_environment();
+            testable_policy_sync::accept_environment($expected);
             $this->fail('accept_environment() should have refused.');
         } catch (\moodle_exception $e) {
             $this->assertSame($errorcode, $e->errorcode);
         }
         $this->assertSame('stage', get_config('tool_configascode', 'configenv'));
+    }
+
+    /**
+     * Core names with a prefix config.php owns, and the new download and deploy keys, are never written and are
+     * logged; the declared ordinary setting is.
+     */
+    public function test_sync_never_writes_bootstrap_prefixed_names(): void {
+        $names = ['dbsessions', 'session_handler_class', 'alternative_component_cache', 'xsendfile', 'xsendfilealiases',
+            'disableupdateautodeploy'];
+        $declared = [self::DECLARED => 'policy'];
+        foreach ($names as $name) {
+            set_config($name, 'before');
+            $declared[$name] = 'policy';
+        }
+        $this->declare_policy($declared, []);
+
+        $this->assertTrue(testable_policy_sync::sync_if_needed());
+
+        $this->assertSame('policy', $this->stored(self::DECLARED));
+        foreach ($names as $name) {
+            $this->assertSame('before', $this->stored($name), $name);
+            $this->assertContains(get_string('syncrefused_corename', 'tool_configascode', $name), $this->messages);
+        }
+    }
+
+    /**
+     * A forced plugin key that is not a plugin name ('', '0', 'Mod-X') is not recorded; a valid one is.
+     */
+    public function test_record_keeps_only_valid_plugin_keys(): void {
+        declared_policy::reset();
+        declared_policy::record(
+            ['forced_plugin_settings' => []],
+            ['forced_plugin_settings' => [
+                '' => [self::DECLARED => 'evil'],
+                '0' => [self::DECLARED => 'evil'],
+                'Mod-X' => [self::DECLARED => 'evil'],
+                self::PLUGIN => [self::PLUGINDECLARED => 'policy'],
+            ]],
+            'prod',
+            false
+        );
+
+        $this->assertSame([self::PLUGIN => [self::PLUGINDECLARED => 'policy']], declared_policy::get_plugin_settings());
+    }
+
+    /**
+     * A forced plugin key with a trailing newline is not a plugin name ('$' alone would accept it); the same name
+     * without it is recorded.
+     */
+    public function test_record_refuses_a_plugin_key_with_a_trailing_newline(): void {
+        declared_policy::reset();
+        declared_policy::record(
+            ['forced_plugin_settings' => []],
+            ['forced_plugin_settings' => [
+                "mod_forum\n" => [self::DECLARED => 'evil'],
+                self::PLUGIN => [self::PLUGINDECLARED => 'policy'],
+            ]],
+            'prod',
+            false
+        );
+
+        $this->assertSame([self::PLUGIN => [self::PLUGINDECLARED => 'policy']], declared_policy::get_plugin_settings());
+    }
+
+    /**
+     * A plugin name of '' or '0' is never written, even where such a config_plugins row exists: core's set_config()
+     * would put it in the core table.
+     */
+    public function test_an_empty_plugin_name_never_reaches_the_core_table(): void {
+        global $DB;
+
+        foreach (['', '0'] as $plugin) {
+            $DB->insert_record('config_plugins', (object)['plugin' => $plugin, 'name' => self::DECLARED, 'value' => 'before']);
+        }
+        $method = new \ReflectionMethod(policy_sync::class, 'write_config_value');
+
+        foreach (['', '0'] as $plugin) {
+            $method->invoke(null, self::DECLARED, 'evil', $plugin);
+
+            $this->assertSame('before', $this->stored(self::DECLARED), "'{$plugin}'");
+            $this->assertSame('before', $DB->get_field('config_plugins', 'value', ['plugin' => $plugin, 'name' => self::DECLARED]));
+        }
+
+        $method->invoke(null, self::DECLARED, 'policy', null);
+        $this->assertSame('policy', $this->stored(self::DECLARED));
+    }
+
+    /**
+     * A value that holds a private key or a URL with a password is never written, whatever the setting's name, and
+     * is logged by name; a URL without a password is written.
+     */
+    public function test_sync_never_writes_secret_values(): void {
+        set_config(self::CONFIGONLY, 'before');
+        $this->declare_policy(
+            [
+                self::DECLARED => 'https://example.com/hook',
+                self::CONFIGONLY => "-----BEGIN RSA PRIVATE KEY-----\nMIIB\n-----END RSA PRIVATE KEY-----",
+            ],
+            [self::PLUGIN => [self::PLUGINDECLARED => 'https://user:hunter2@example.com/']]
+        );
+
+        $this->assertTrue(testable_policy_sync::sync_if_needed());
+
+        $this->assertSame('https://example.com/hook', $this->stored(self::DECLARED));
+        $this->assertSame('before', $this->stored(self::CONFIGONLY));
+        $this->assertSame('before', $this->stored_plugin(self::PLUGINDECLARED));
+        $this->assertContains(get_string('syncrefused_secretvalue', 'tool_configascode', self::CONFIGONLY), $this->messages);
+        $this->assertContains(
+            get_string('syncrefused_secretvalue', 'tool_configascode', self::PLUGIN . '/' . self::PLUGINDECLARED),
+            $this->messages
+        );
+    }
+
+    /**
+     * A URL with a password is a secret value whether its user is empty (redis://:secret@host) or its password holds
+     * a '/'; URLs without a password are not.
+     */
+    public function test_secret_value_shapes(): void {
+        foreach (['redis://:secret@host', 'https://u:pa/ss@h', 'https://user:hunter2@example.com/'] as $value) {
+            $this->assertTrue(policy_sync::is_secret_value($value), $value);
+        }
+        foreach (['https://example.com/hook', 'redis://host', 'mailto:someone@example.com'] as $value) {
+            $this->assertFalse(policy_sync::is_secret_value($value), $value);
+        }
+    }
+
+    /**
+     * An old value that holds a URL with a password is masked in config_log, whatever the setting's name.
+     */
+    public function test_config_log_masks_secret_values(): void {
+        global $DB;
+
+        set_config(self::DECLARED, 'https://user:hunter2@example.com/');
+        $this->declare_policy([self::DECLARED => 'policy'], []);
+
+        $this->assertTrue(testable_policy_sync::sync_if_needed());
+
+        $log = $DB->get_record('config_log', ['plugin' => null, 'name' => self::DECLARED], '*', MUST_EXIST);
+        $this->assertSame('********', $log->oldvalue);
+        $this->assertSame('policy', $log->value);
+    }
+
+    /**
+     * Names that hold a certificate, a pepper, a seed, a personal access token or a PIN are secret, as whole
+     * words; names that only contain those letters are not.
+     */
+    public function test_anchored_secret_words(): void {
+        foreach (['sp_pem', 'saml_x509', 'pepper', 'random_seed', 'github_pat', 'pin'] as $name) {
+            $this->assertTrue(policy_sync::is_secret_name($name), $name);
+        }
+        foreach (['pathtophp', 'pinned', 'seeding', 'patterns', 'enablepem2'] as $name) {
+            $this->assertFalse(policy_sync::is_secret_name($name), $name);
+        }
+    }
+
+    /**
+     * Without ENV the default policy applied: accepting it needs --expected-env naming it; another name, or none,
+     * changes nothing. With ENV set a named environment must match too.
+     */
+    public function test_accept_environment_without_env_needs_the_expected_environment(): void {
+        set_config('configenv', 'stage', 'tool_configascode');
+        declared_policy::reset();
+        declared_policy::record(['forced_plugin_settings' => []], ['forced_plugin_settings' => []], 'default', false, false);
+
+        $this->assert_accept_refused('acceptrefused_noenv');
+        $this->assert_accept_refused('acceptrefused_expected', 'prod');
+
+        $this->assertSame('default', testable_policy_sync::accept_environment('default'));
+        $this->assertSame('default', get_config('tool_configascode', 'configenv'));
+
+        set_config('configenv', 'stage', 'tool_configascode');
+        $this->declare_policy([self::DECLARED => 'policy'], [], 'prod');
+        $this->assert_accept_refused('acceptrefused_expected', 'stage');
+        $this->assertSame('prod', testable_policy_sync::accept_environment('PROD'));
+    }
+
+    /**
+     * The refusal of --expected-env names both environments: the one asked for and the one this node resolved.
+     */
+    public function test_accept_refusal_names_the_resolved_environment(): void {
+        set_config('configenv', 'stage', 'tool_configascode');
+        $this->declare_policy([], [], 'prod');
+
+        try {
+            testable_policy_sync::accept_environment('stage');
+            $this->fail('accept_environment() should have refused.');
+        } catch (\moodle_exception $e) {
+            $this->assertSame('acceptrefused_expected', $e->errorcode);
+            $this->assertStringContainsString("'prod'", $e->getMessage());
+            $this->assertStringContainsString("'stage'", $e->getMessage());
+            $this->assertStringContainsString('resolved', $e->getMessage());
+        }
+    }
+
+    /**
+     * The allowlist's environment decision refuses what the synchronisation refuses, and answers null for the
+     * accepted environment.
+     */
+    public function test_environment_refusal_reason(): void {
+        $this->declare_policy([], [], 'prod');
+        $this->assertNull(testable_policy_sync::environment_refusal_reason());
+
+        set_config('configenv', 'stage', 'tool_configascode');
+        $this->assertSame(
+            get_string('syncrefused_environment', 'tool_configascode', (object)['current' => 'prod', 'stored' => 'stage']),
+            testable_policy_sync::environment_refusal_reason()
+        );
+        unset_config('configenv', 'tool_configascode');
+        $this->assertSame(get_string('syncrefused_unaccepted', 'tool_configascode'), $this->environment_refusal());
+        set_config('configenv', 'prod', 'tool_configascode');
+        $this->declare_policy([], [], 'prod', true);
+        $this->assertSame(get_string('syncrefused_fallback', 'tool_configascode'), $this->environment_refusal());
+        testable_policy_sync::$bootstrap = false;
+        $this->assertSame(get_string('syncrefused_bootstrap', 'tool_configascode'), $this->environment_refusal());
+    }
+
+    /**
+     * The synchronisation double's environment decision.
+     *
+     * @return ?string
+     */
+    private function environment_refusal(): ?string {
+        return testable_policy_sync::environment_refusal_reason();
     }
 }

@@ -67,8 +67,14 @@ if ($options['source'] == false) {
 if ($options['env'] == false) {
     cli_error("The --env option is required.", 1);
 }
+$enverror = tool_configascode\preset_converter::environment_option_error((string)$options['env']);
+if ($enverror !== null) {
+    cli_error($enverror, 1);
+}
 
-// An unsafe or malformed --env value normalises to 'default', so the target is then policy/default.php.
+// The converter reads each setting's type from the admin tree, which lists every settings page only to an administrator.
+\core\session\manager::set_user(get_admin());
+
 $environment = tool_configascode\helper::normalise_environment($options['env']);
 $targetfile = $CFG->dirroot . DIRECTORY_SEPARATOR . tool_configascode\helper::get_policy_path($environment);
 

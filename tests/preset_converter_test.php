@@ -471,8 +471,9 @@ final class preset_converter_test extends basic_testcase {
         $this->assertTrue($result2['success']);
         $content2 = file_get_contents($target);
 
-        // Content should be identical (same source).
-        $this->assertEquals($content1, $content2);
+        // Content should be identical (same source); the generation time may cross a second between the runs.
+        $withouttime = fn(string $content): string => preg_replace('/^ \* Generated at: .*$/m', '', $content);
+        $this->assertEquals($withouttime($content1), $withouttime($content2));
     }
 
     /**

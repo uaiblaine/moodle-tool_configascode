@@ -67,7 +67,8 @@ function tool_configascode_apply_policy(?callable $fileexists = null, bool $forc
         $before,
         get_object_vars($CFG),
         \tool_configascode\helper::get_environment($rawenv),
-        $fellback
+        $fellback,
+        $rawenv !== null && trim($rawenv) !== ''
     );
 
     return $resolvedpath;

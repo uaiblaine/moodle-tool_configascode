@@ -22,6 +22,9 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
+$string['acceptrefused_expected'] = 'Nada foi alterado: o ambiente esperado \'{$a->expected}\' foi comparado com o ambiente que este nó resolveu, \'{$a->current}\' (de ENV, ou a política padrão quando ENV não está definido), e eles diferem. Confira o valor de ENV deste processo (o sudo o descarta, a menos que seja passado na linha de comando: sudo -u www-data ENV=prod php ...).';
+$string['acceptrefused_noenv'] = 'Nada foi alterado: ENV não está definido para este processo, então ele aplica a política \'{$a}\'. O sudo descarta ENV, a menos que seja passado na linha de comando (sudo -u www-data ENV=prod php ...). Se a política \'{$a}\' é a pretendida, execute de novo com --expected-env={$a}.';
+$string['allowlistrefused'] = 'Aplicação da lista de plugins ignorada: este nó força as listas de plugins na sua política, e a sincronização da política também se recusaria, então nenhum plugin foi alterado. {$a}';
 $string['checkconfigascode_check'] = 'Verificação da política de Configuração como código';
 $string['checkconfigascode_currenthash'] = 'Hash atual da política';
 $string['checkconfigascode_environment'] = 'Ambiente';
@@ -47,11 +50,12 @@ $string['cli_acceptenvironment_heading'] = 'Aceitar o ambiente deste nó para a 
 $string['cli_acceptenvironment_help'] = 'Faz do ambiente deste nó (o valor de ENV) o ambiente que a sincronização da política segue, para que a próxima execução grave a política dele.
 
 Opções:
--h, --help    Mostra esta ajuda
---run         Faz a alteração; sem ela o script só mostra os dois ambientes.
+-h, --help        Mostra esta ajuda
+--run             Faz a alteração; sem ela o script só mostra os dois ambientes.
+--expected-env    O ambiente que este nó deve aplicar. Obrigatório quando ENV não está definido (o sudo o descarta), e então deve ser o aplicado, por exemplo --expected-env=default.
 
 Exemplo:
-sudo -u www-data /usr/bin/php admin/tool/configascode/cli/acceptenvironment.php --run';
+sudo -u www-data ENV=prod /usr/bin/php admin/tool/configascode/cli/acceptenvironment.php --run';
 $string['cli_acceptenvironment_state'] = 'Este nó aplica a política \'{$a->current}\'. O banco de dados foi sincronizado pela última vez a partir de \'{$a->stored}\'.';
 $string['cli_convertpresets_heading'] = 'Converter uma predefinição de administração do site em um arquivo de política da Configuração como código';
 $string['emptypresetfile'] = 'O arquivo XML da predefinição está vazio: {$a}';
@@ -84,4 +88,5 @@ $string['syncrefused_corename'] = 'A sincronização da política se recusou a g
 $string['syncrefused_environment'] = 'Sincronização da política recusada: este nó aplica a política \'{$a->current}\', mas o banco de dados foi sincronizado pela última vez a partir de \'{$a->stored}\'. Execute admin/tool/configascode/cli/acceptenvironment.php --run em um nó com o ambiente pretendido.';
 $string['syncrefused_fallback'] = 'Sincronização da política recusada: o ambiente deste nó não tem arquivo de política próprio, ou o valor de ENV é inválido, então policy/default.php foi usado no lugar.';
 $string['syncrefused_locked'] = 'Sincronização da política ignorada: outro processo detém a trava da sincronização da política.';
+$string['syncrefused_secretvalue'] = 'A sincronização da política se recusou a gravar a configuração \'{$a}\': o valor parece uma chave privada ou um endereço com senha.';
 $string['syncrefused_unaccepted'] = 'Sincronização da política recusada: ambiente ainda não aceito. Execute admin/tool/configascode/cli/acceptenvironment.php --run em um nó cujo ENV indique o ambiente pretendido.';

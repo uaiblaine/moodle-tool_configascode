@@ -19,6 +19,8 @@
  *
  * Run it on a node whose ENV names the environment to accept: the synchronisation stops when a node's
  * environment differs from the stored one, and this is how an administrator says the change is intended.
+ * sudo drops ENV by default, so without it the script refuses unless --expected-env names the environment
+ * this process applies ({@see \tool_configascode\policy_sync::accept_environment()}).
  *
  * @package     tool_configascode
  * @copyright   2026 Anderson Blaine
@@ -30,7 +32,7 @@ require(__DIR__ . '/../../../../config.php');
 require_once($CFG->libdir . '/clilib.php');
 
 [$options, $unrecognized] = cli_get_params(
-    ['help' => false, 'run' => false],
+    ['help' => false, 'run' => false, 'expected-env' => false],
     ['h' => 'help']
 );
 if ($unrecognized) {
@@ -54,8 +56,9 @@ if (!$options['run']) {
     exit(0);
 }
 
+$expected = ($options['expected-env'] === false) ? null : (string)$options['expected-env'];
 try {
-    $accepted = \tool_configascode\policy_sync::accept_environment();
+    $accepted = \tool_configascode\policy_sync::accept_environment($expected);
 } catch (\moodle_exception $e) {
     cli_error($e->getMessage(), 1);
 }

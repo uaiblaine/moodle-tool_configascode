@@ -13,10 +13,11 @@ them as forced. Two scheduled tasks follow: `sync_policy_task` (every 15 minutes
 policy file declared (recorded by `classes/local/declared_policy.php`, secrets skipped) into existing
 `config` and `config_plugins` rows, failing closed without the bootstrap, on a fallback policy or on an
 environment change (`cli/acceptenvironment.php`), and `enforce_plugin_allowlist_task` (hourly)
-enables and disables plugins from the allowlist and denylist settings. It owns no tables and
+enables and disables plugins from the allowlist and denylist settings (refusing as the sync does when
+the node's policy forces either list). It owns no tables and
 no capabilities (null privacy provider); `cli/convertpresets.php` turns a Site admin preset into a
 policy file. Supports Moodle **5.3 only** (`$plugin->requires = 2026100500`,
-`$plugin->supported = [503, 503]`), hence PHP 8.3+. CI is the moodle-an-hochschulen reusable
+`$plugin->supported = [503, 503]`), hence PHP 8.3+. CI is the `uaiblaine/moodle-workflows` reusable
 workflow, one job per supported branch in `.github/workflows/ci.yml`: **update those jobs when
 `supported` changes**. Mounted at `admin/tool/configascode` on m503, m503b and the mini cluster
 (`plugins.conf`, `auto` from `$plugin->supported`).

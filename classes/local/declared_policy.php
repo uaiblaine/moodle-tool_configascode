@@ -37,6 +37,13 @@ final class declared_policy {
     /** @var string[] $CFG properties that are containers or core's own bookkeeping, never a setting. */
     private const NOT_SETTINGS = ['forced_plugin_settings', 'config_php_settings'];
 
+    /**
+     * @var string The shape of a plugin key the synchronisation may write under, as the preset converter checks it: a
+     *     frankenstyle or legacy config_plugins name ('mod_forum', 'backup'), never '' or '0', which would reach the
+     *     core config table.
+     */
+    private const PLUGIN_KEY_PATTERN = '/^[a-z][a-z0-9_]*(\/[a-z][a-z0-9_]*)?$/D';
+
     /** @var ?array The record, or null when no policy was applied in this process. */
     private static ?array $record = null;
 
@@ -50,11 +57,19 @@ final class declared_policy {
      * @param array $after get_object_vars($CFG) after the include.
      * @param string $environment The normalised environment name the policy was resolved for.
      * @param bool $fellback Whether the requested environment had no policy of its own and default.php ran.
+     * @param bool $environmentset Whether ENV was set (and not empty) for the process; when it was not, the default
+     *     policy applied because nothing asked for another, which accepting an environment must not take as a choice.
      * @return bool True when the record was made; false when this process already holds one, which stands:
      *     a second application finds the policy already included and would record an empty change, so it
      *     is counted ({@see self::get_ignored_count()}) and nothing else.
      */
-    public static function record(array $before, array $after, string $environment, bool $fellback): bool {
+    public static function record(
+        array $before,
+        array $after,
+        string $environment,
+        bool $fellback,
+        bool $environmentset = true
+    ): bool {
         if (self::$record !== null) {
             self::$ignored++;
             return false;
@@ -74,7 +89,7 @@ final class declared_policy {
         $forcedbefore = is_array($before['forced_plugin_settings'] ?? null) ? $before['forced_plugin_settings'] : [];
         $forcedafter = is_array($after['forced_plugin_settings'] ?? null) ? $after['forced_plugin_settings'] : [];
         foreach ($forcedafter as $plugin => $settings) {
-            if (!is_array($settings)) {
+            if (!is_array($settings) || preg_match(self::PLUGIN_KEY_PATTERN, (string)$plugin) !== 1) {
                 continue;
             }
             $previous = is_array($forcedbefore[$plugin] ?? null) ? $forcedbefore[$plugin] : [];
@@ -90,6 +105,7 @@ final class declared_policy {
             'plugins' => $plugins,
             'environment' => $environment,
             'fellback' => $fellback,
+            'environmentset' => $environmentset,
         ];
         return true;
     }
@@ -147,6 +163,15 @@ final class declared_policy {
      */
     public static function get_environment(): ?string {
         return self::$record['environment'] ?? null;
+    }
+
+    /**
+     * Whether ENV was set for the process that applied the policy; false when none was applied.
+     *
+     * @return bool
+     */
+    public static function environment_was_set(): bool {
+        return (bool)(self::$record['environmentset'] ?? false);
     }
 
     /**

@@ -47,8 +47,13 @@ use tool_configascode\local\declared_policy;
  */
 class policy_sync {
     /** Names a setting is never written under: secrets stay in config.php, where they are forced. */
-    public const SECRET_PATTERN = '/pass|pwd|(?:^|_)pw(?:$|_)|secret|token|salt|credential|private'
+    public const SECRET_PATTERN = '/pass|pwd|(?:^|_)(?:pw|pem|x509|pepper|seed|pat|pin)(?:$|_)|secret|token|salt|credential|private'
         . '|key|hmac|dsn|bearer|jwt|cert|signing|encryption/';
+    /**
+     * Values never written whatever their name: a private key, or a URL that carries a password (the user may be empty
+     * and the password may hold a '/'; a URL with a port and an at sign later in its path is a false positive, accepted).
+     */
+    public const SECRET_VALUE_PATTERN = '~-----BEGIN [A-Z ]*PRIVATE KEY-----|://[^/\\s@]*:[^@\\s]+@~';
     /** Names whose old and new values are masked in config_log: keys and certificates that may be public, or may not. */
     public const SENSITIVE_PATTERN = '/key|cert|hash|licen[cs]e|signature/';
     /** What config_log shows instead of a sensitive value, as core's password settings do. */
@@ -113,13 +118,29 @@ class policy_sync {
      * The step an administrator takes after changing a site's environment on purpose; cli/acceptenvironment.php
      * calls it. The stored hash is removed so the next run writes, and the change goes to config_log.
      *
+     * When ENV was not set for this process (sudo's env_reset drops it), the default policy applied: that is
+     * accepted only when the caller names the environment it expects and it is the one this process applied,
+     * so an administrator who meant 'prod' does not record 'default'. A named environment is checked always.
+     *
+     * @param ?string $expected The environment the administrator expects this node to apply (--expected-env).
      * @return string The environment now recorded.
-     * @throws \moodle_exception When this process applies no policy of its own, or the lock is not granted.
+     * @throws \moodle_exception When this process applies no policy of its own, ENV was unset and no matching
+     *     environment was named, the named one is not the one applied, or the lock is not granted.
      */
-    public static function accept_environment(): string {
+    public static function accept_environment(?string $expected = null): string {
         $refusal = self::refusal_reason();
         if ($refusal !== null) {
             throw new \moodle_exception($refusal, self::PLUGIN);
+        }
+        $applied = (string)declared_policy::get_environment();
+        if ($expected === null && !declared_policy::environment_was_set()) {
+            throw new \moodle_exception('acceptrefused_noenv', self::PLUGIN, '', $applied);
+        }
+        if ($expected !== null && strtolower(trim($expected)) !== $applied) {
+            throw new \moodle_exception('acceptrefused_expected', self::PLUGIN, '', (object)[
+                'current' => $applied,
+                'expected' => s($expected),
+            ]);
         }
 
         $lock = self::get_sync_lock(self::ACCEPT_LOCK_TIMEOUT);
@@ -152,6 +173,55 @@ class policy_sync {
     }
 
     /**
+     * Returns the hash of the last synchronisation, read from its row (a policy could force the setting).
+     *
+     * @return ?string Null when no synchronisation has written one.
+     */
+    public static function get_stored_hash(): ?string {
+        $value = self::read_own_setting(self::CONFIG_HASH);
+        return ($value === false) ? null : $value;
+    }
+
+    /**
+     * Returns the time of the last synchronisation, read from its row (a policy could force the setting).
+     *
+     * @return ?int Null when none is stored or the stored value is not a positive number.
+     */
+    public static function get_stored_time(): ?int {
+        $value = self::read_own_setting(self::CONFIG_TIME);
+        return (is_numeric($value) && (int)$value > 0) ? (int)$value : null;
+    }
+
+    /**
+     * The one decision of whether a node's policy may be acted on against this database, as the message to log.
+     *
+     * Everything {@see self::refusal_reason()} refuses, and also a database that has no accepted environment
+     * or follows another one than this node's. The synchronisation asks it under its lock, and the allowlist
+     * task asks it whenever this node forces either plugin list, so a node with the wrong ENV changes neither
+     * settings nor plugins.
+     *
+     * @return ?string The refusal, ready for the task log, or null when this node may act.
+     */
+    public static function environment_refusal_reason(): ?string {
+        $refusal = self::refusal_reason();
+        if ($refusal !== null) {
+            return get_string($refusal, self::PLUGIN);
+        }
+        $environment = (string)declared_policy::get_environment();
+        $storedenvironment = self::get_stored_environment();
+        if ($storedenvironment === null) {
+            return get_string('syncrefused_unaccepted', self::PLUGIN);
+        }
+        if ($storedenvironment !== $environment) {
+            return get_string('syncrefused_environment', self::PLUGIN, (object)[
+                'current' => $environment,
+                'stored' => s($storedenvironment),
+            ]);
+        }
+        return null;
+    }
+
+    /**
      * Set the logger callback used by this service.
      *
      * Passing null restores the default no-op logger.
@@ -181,6 +251,17 @@ class policy_sync {
      */
     public static function is_secret_name(string $name): bool {
         return preg_match(self::SECRET_PATTERN, strtolower($name)) === 1;
+    }
+
+    /**
+     * Returns whether a value looks like a secret whatever its setting's name: a private key, or a URL with a password.
+     *
+     * @param mixed $value The policy's value.
+     * @return bool
+     */
+    public static function is_secret_value(mixed $value): bool {
+        $value = self::value_for_database($value);
+        return $value !== null && preg_match(self::SECRET_VALUE_PATTERN, $value) === 1;
     }
 
     /**
@@ -238,8 +319,25 @@ class policy_sync {
      */
     private static function log_refused_core_names(): void {
         foreach (array_keys(declared_policy::get_core_settings()) as $name) {
-            if (helper::is_bootstrap_key((string)$name)) {
+            if (helper::is_bootstrap_name((string)$name)) {
                 self::log(get_string('syncrefused_corename', self::PLUGIN, (string)$name));
+            }
+        }
+    }
+
+    /**
+     * Logs each declared setting the synchronisation will not write because its value looks secret.
+     *
+     * @return void
+     */
+    private static function log_refused_secret_values(): void {
+        $declared = ['' => declared_policy::get_core_settings()] + declared_policy::get_plugin_settings();
+        foreach ($declared as $plugin => $settings) {
+            foreach ($settings as $name => $value) {
+                if (self::is_secret_value($value)) {
+                    $label = ($plugin === '' ? '' : $plugin . '/') . $name;
+                    self::log(get_string('syncrefused_secretvalue', self::PLUGIN, $label));
+                }
             }
         }
     }
@@ -264,17 +362,10 @@ class policy_sync {
     private static function sync_under_lock(): bool {
         self::log_ignored_policy_records();
         self::log_refused_core_names();
-        $environment = (string)declared_policy::get_environment();
-        $storedenvironment = self::get_stored_environment();
-        if ($storedenvironment === null) {
-            self::log(get_string('syncrefused_unaccepted', self::PLUGIN));
-            return false;
-        }
-        if ($storedenvironment !== $environment) {
-            self::log(get_string('syncrefused_environment', self::PLUGIN, (object)[
-                'current' => $environment,
-                'stored' => $storedenvironment,
-            ]));
+        self::log_refused_secret_values();
+        $refusal = self::environment_refusal_reason();
+        if ($refusal !== null) {
+            self::log($refusal);
             return false;
         }
 
@@ -340,9 +431,9 @@ class policy_sync {
     }
 
     /**
-     * Whether a declared setting may be written: it has a value, its name does not look secret, and it is
-     * not one of the synchronisation's own records. A core name config.php owns, or that decides who may log in or
-     * what code runs ({@see helper::BOOTSTRAP_KEYS}), is never written, whatever the policy says.
+     * Whether a declared setting may be written: it has a value, neither its name nor its value looks secret,
+     * and it is not one of the synchronisation's own records. A core name config.php owns, or that decides who
+     * may log in or what code runs ({@see helper::is_bootstrap_name()}), is never written, whatever the policy says.
      *
      * @param ?string $plugin Plugin component, or null for core.
      * @param string $name Setting name.
@@ -350,7 +441,10 @@ class policy_sync {
      * @return bool
      */
     private static function is_syncable(?string $plugin, string $name, mixed $value): bool {
-        if ($value === null || self::is_secret_name($name) || ($plugin === null && helper::is_bootstrap_key($name))) {
+        if ($value === null || self::is_secret_name($name) || ($plugin === null && helper::is_bootstrap_name($name))) {
+            return false;
+        }
+        if (self::is_secret_value($value)) {
             return false;
         }
         return !($plugin === self::PLUGIN && in_array($name, [self::CONFIG_HASH, self::CONFIG_TIME, self::CONFIG_ENV], true));
@@ -480,8 +574,12 @@ class policy_sync {
     private static function write_config_value(string $name, mixed $value, ?string $plugin = null): void {
         global $DB;
 
-        $table = empty($plugin) ? 'config' : 'config_plugins';
-        $conditions = empty($plugin) ? ['name' => $name] : ['name' => $name, 'plugin' => $plugin];
+        // Core's set_config() writes a plugin name of '' or '0' to the core table: such a name is never written.
+        if ($plugin !== null && empty($plugin)) {
+            return;
+        }
+        $table = ($plugin === null) ? 'config' : 'config_plugins';
+        $conditions = ($plugin === null) ? ['name' => $name] : ['name' => $name, 'plugin' => $plugin];
         $oldvalue = $DB->get_field($table, 'value', $conditions);
         if ($oldvalue === false || $value === null) {
             return;
@@ -491,7 +589,7 @@ class policy_sync {
             return;
         }
 
-        self::log('Writing config value for ' . ($plugin ? $plugin . '/' : '') . $name . ' to database.');
+        self::log('Writing config value for ' . ($plugin !== null ? $plugin . '/' : '') . $name . ' to database.');
         set_config($name, $newvalue, $plugin);
         add_to_config_log(
             $name,
@@ -502,14 +600,16 @@ class policy_sync {
     }
 
     /**
-     * Returns the value config_log keeps for a setting: the value itself, or a mask for a sensitive name.
+     * Returns the value config_log keeps for a setting: the value itself, or a mask for a sensitive name or a
+     * value that looks secret.
      *
      * @param string $name Setting name.
      * @param string $value Value as stored.
      * @return string
      */
     private static function value_for_log(string $name, string $value): string {
-        $sensitive = self::is_secret_name($name) || preg_match(self::SENSITIVE_PATTERN, strtolower($name)) === 1;
+        $sensitive = self::is_secret_name($name) || preg_match(self::SENSITIVE_PATTERN, strtolower($name)) === 1
+            || self::is_secret_value($value);
         return ($sensitive && $value !== '') ? self::LOG_MASK : $value;
     }
 

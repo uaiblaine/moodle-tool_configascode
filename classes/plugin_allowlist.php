@@ -43,8 +43,17 @@ class plugin_allowlist {
     /** The plugin denylist configuration setting name. */
     public const DENYLIST_CONFIG_NAME = 'plugindenylist';
 
-    /** Types whose 'type_*' entry would enable every plugin of them (auth_none, every web service protocol). */
-    private const NO_WILDCARD_TYPES = ['auth', 'webservice'];
+    /**
+     * Types whose 'type_*' entry would enable every plugin of them: auth_none, every web service protocol, and the
+     * multi-factor factors that let a user through without a second factor (nosetup, grace).
+     */
+    private const NO_WILDCARD_TYPES = ['auth', 'webservice', 'factor'];
+
+    /** The factor whose weight an administrator never gets, so it cannot carry them through multi-factor login. */
+    private const ADMIN_FACTOR = 'admin';
+
+    /** The weight a user must reach to pass multi-factor authentication. */
+    private const MFA_PASS_WEIGHT = 100;
 
     /** @var callable Logger callback, defaulting to a no-op. */
     private static $logger = [self::class, 'null_logger'];
@@ -87,6 +96,21 @@ class plugin_allowlist {
     }
 
     /**
+     * Whether this node's policy forces either list, so the lists the task reads come from the node, not the database.
+     *
+     * Read from the key's presence in $CFG->forced_plugin_settings, as get_config() does: a forced value equal to
+     * the stored one, and a list config.php forces outside the policy, count too.
+     *
+     * @return bool
+     */
+    public static function lists_forced_here(): bool {
+        global $CFG;
+        $forced = $CFG->forced_plugin_settings['tool_configascode'] ?? [];
+        return is_array($forced) && (array_key_exists(self::ALLOWLIST_CONFIG_NAME, $forced)
+            || array_key_exists(self::DENYLIST_CONFIG_NAME, $forced));
+    }
+
+    /**
      * Enforce the configured plugin allowlist.
      *
      * @return array<string, int> Counts of changed, skipped and invalid entries.
@@ -122,7 +146,13 @@ class plugin_allowlist {
                 );
             }
 
-            $summary = self::enforce_denylist_only_entries($denylist, $plugintypes, $pluginmanager, $summary);
+            $summary = self::enforce_denylist_only_entries(
+                $denylist,
+                $plugintypes,
+                $pluginmanager,
+                $summary,
+                array_keys($allowlist)
+            );
         } finally {
             self::$protected = [];
         }
@@ -159,11 +189,13 @@ class plugin_allowlist {
     /**
      * Components neither list may disable, whatever they say.
      *
-     * auth_manual and auth_nologin (core keeps them enabled anyway); the authentication plugin of every site
-     * administrator, so an allowlist cannot lock the administrators out (other enabled authentication plugins
-     * stay manageable: protecting every enabled one would make an auth allowlist unable to disable anything);
-     * every enabled log store, so neither list turns the audit trail off; this plugin; and, while multi-factor
-     * authentication is on, the last enabled factor (decided at each attempt, see is_protected()).
+     * auth_manual and auth_nologin (core keeps them enabled anyway); the authentication plugin of every active
+     * site administrator, so an allowlist cannot lock the administrators out (a suspended one cannot log in, so
+     * an old administrator account does not keep auth_none enabled; other enabled authentication plugins stay
+     * manageable: protecting every enabled one would make an auth allowlist unable to disable anything); every
+     * enabled log store, so neither list turns the audit trail off; this plugin; and, while multi-factor
+     * authentication is on, a factor whose loss would leave too little weight (decided at each attempt, see
+     * is_protected()).
      *
      * @return array Component names as keys.
      */
@@ -174,6 +206,9 @@ class plugin_allowlist {
             'tool_configascode' => true,
         ];
         foreach (get_admins() as $admin) {
+            if (!empty($admin->suspended)) {
+                continue;
+            }
             $components['auth_' . $admin->auth] = true;
         }
         foreach (static::get_enabled_logstores() as $store) {
@@ -195,10 +230,30 @@ class plugin_allowlist {
     }
 
     /**
-     * Whether disabling a plugin would leave multi-factor authentication switched on with no enabled factor.
+     * Logs that a plugin was kept enabled, with what a factor's protection does and does not know.
      *
-     * Read at each attempt, not once per run: a list that names every factor disables all of them but the
-     * last one asked about, and every user would then be unable to pass the second step.
+     * @param string $type The plugin type.
+     * @param string $pluginname The plugin name.
+     * @return void
+     */
+    private static function log_protected(string $type, string $pluginname): void {
+        $note = ($type === 'factor')
+            ? ' The multi-factor check is site-wide and counts conditional factors at full weight.'
+            : '';
+        self::log("Not disabling protected plugin '{$type}_{$pluginname}'." . $note);
+    }
+
+    /**
+     * Whether disabling a factor would leave multi-factor authentication switched on with too little weight to pass.
+     *
+     * The factors that would stay enabled, factor_admin left out (it gives its weight to users who are not
+     * administrators, so an administrator never reaches the pass weight with it), must still add up to the
+     * weight a login needs. Site-wide: whether a given user can complete each factor is not known here, so a
+     * conditional factor (one limited by IP range, cohort, role or capability, or one a user must still set up)
+     * counts at its full weight, and an allowlist that leaves only conditional factors can still lock out the users
+     * they do not apply to. Read
+     * at each attempt, not once per run: a list that names every factor disables them one by one until the
+     * next one would cross the line.
      *
      * @param string $type The plugin type.
      * @param string $pluginname The plugin name.
@@ -208,19 +263,35 @@ class plugin_allowlist {
         if ($type !== 'factor' || empty(get_config('tool_mfa', 'enabled'))) {
             return false;
         }
-        return array_diff(static::get_enabled_factor_names(), [$pluginname]) === [];
+        $remaining = 0;
+        foreach (static::get_enabled_factor_weights() as $name => $weight) {
+            if ($name !== $pluginname && $name !== self::ADMIN_FACTOR) {
+                $remaining += $weight;
+            }
+        }
+        return $remaining < self::MFA_PASS_WEIGHT;
     }
 
     /**
-     * Names of the multi-factor authentication factors enabled now.
+     * Names of the multi-factor authentication factors enabled now, as each factor reports it.
      *
      * @return string[]
      */
     protected static function get_enabled_factor_names(): array {
-        return array_map(
-            static fn($factor) => $factor->name,
-            \tool_mfa\plugininfo\factor::get_enabled_factors()
-        );
+        return array_keys(static::get_enabled_factor_weights());
+    }
+
+    /**
+     * The multi-factor authentication factors enabled now, with the weight each one gives.
+     *
+     * @return array<string, int> Weights by factor name.
+     */
+    protected static function get_enabled_factor_weights(): array {
+        $weights = [];
+        foreach (\tool_mfa\plugininfo\factor::get_enabled_factors() as $factor) {
+            $weights[$factor->name] = $factor->get_weight();
+        }
+        return $weights;
     }
 
     /**
@@ -238,7 +309,8 @@ class plugin_allowlist {
      *
      * A filter that is off but available (TEXTFILTER_OFF) and a repository that is enabled but hidden
      * (REPOSITORY_OFF) count as enabled, as core's lists count them. Log stores are enabled through tool_log's
-     * enabled_stores setting, which core's per-plugin state does not read.
+     * enabled_stores setting, and factors through their own factor_<name>/enabled setting: core's per-plugin
+     * state reads neither (a factor would always read disabled, so a denied factor would never be switched off).
      *
      * @param string $type The plugin type.
      * @param string $pluginname The plugin name.
@@ -251,6 +323,9 @@ class plugin_allowlist {
 
         if ($type === 'logstore') {
             return in_array('logstore_' . $pluginname, static::get_enabled_logstores(), true);
+        }
+        if ($type === 'factor') {
+            return in_array($pluginname, static::get_enabled_factor_names(), true);
         }
         $state = static::get_enabled_plugin($plugininfoclass, $pluginname);
         return match ($type) {
@@ -405,7 +480,7 @@ class plugin_allowlist {
         }
         if (!$desiredstate && self::is_protected($type, $pluginname)) {
             $summary['protected']++;
-            self::log("Not disabling protected plugin '{$type}_{$pluginname}'.");
+            self::log_protected($type, $pluginname);
             return $summary;
         }
 
@@ -445,23 +520,31 @@ class plugin_allowlist {
     }
 
     /**
-     * Disable every denylisted plugin, including those of types the allowlist does not name.
+     * Disable every denylisted plugin of the types the allowlist does not name.
      *
-     * Plugins the allowlist pass has already disabled are left unchanged.
+     * A type the allowlist names was handled whole by the allowlist pass, its denied plugins included (disabled,
+     * protected, or skipped with the type), so it is only checked here for denied names that are not installed,
+     * and nothing is counted or logged twice.
      *
      * @param array $denylist The denylist grouped by type.
      * @param array $plugintypes The known plugin types.
      * @param core_plugin_manager $pluginmanager The plugin manager instance.
      * @param array $summary The current summary.
+     * @param string[] $handledtypes The types the allowlist pass handled.
      * @return array
      */
     private static function enforce_denylist_only_entries(
         array $denylist,
         array $plugintypes,
         core_plugin_manager $pluginmanager,
-        array $summary
+        array $summary,
+        array $handledtypes
     ): array {
         foreach ($denylist as $type => $deniedplugins) {
+            if (in_array($type, $handledtypes, true)) {
+                $summary = self::record_unknown_denylist_plugins($type, $deniedplugins, $plugintypes, $pluginmanager, $summary);
+                continue;
+            }
             $summary = self::enforce_denylist_for_type(
                 $type,
                 $deniedplugins,
@@ -471,6 +554,37 @@ class plugin_allowlist {
             );
         }
 
+        return $summary;
+    }
+
+    /**
+     * Record denied plugins of a type the allowlist pass handled that are not installed.
+     *
+     * @param string $type The plugin type.
+     * @param array $deniedplugins The denied plugin names for the type.
+     * @param array $plugintypes The known plugin types.
+     * @param core_plugin_manager $pluginmanager The plugin manager instance.
+     * @param array $summary The current summary.
+     * @return array The updated summary.
+     */
+    private static function record_unknown_denylist_plugins(
+        string $type,
+        array $deniedplugins,
+        array $plugintypes,
+        core_plugin_manager $pluginmanager,
+        array $summary
+    ): array {
+        $plugininfoclass = static::get_plugininfo_class($type);
+        if (!static::plugin_type_supports_disabling($plugininfoclass)) {
+            return $summary;
+        }
+        $plugins = static::get_plugins($type, $plugintypes[$type], $plugininfoclass, $pluginmanager);
+        foreach (array_keys($deniedplugins) as $pluginname) {
+            if (!isset($plugins[$pluginname]) || !$plugins[$pluginname]->is_installed_and_upgraded()) {
+                self::log("Ignoring unknown or unavailable plugin '{$type}_{$pluginname}'.");
+                $summary['unknownplugins']++;
+            }
+        }
         return $summary;
     }
 
@@ -493,6 +607,8 @@ class plugin_allowlist {
     ): array {
         $plugininfoclass = static::get_plugininfo_class($type);
         if (!static::plugin_type_supports_disabling($plugininfoclass)) {
+            self::log("Skipping denied plugins of type '{$type}' because it does not support disabling.");
+            $summary['skippedtypes']++;
             return $summary;
         }
 
@@ -542,7 +658,7 @@ class plugin_allowlist {
         }
         if (self::is_protected($type, $pluginname)) {
             $summary['protected']++;
-            self::log("Not disabling protected plugin '{$type}_{$pluginname}'.");
+            self::log_protected($type, $pluginname);
             return $summary;
         }
 
@@ -652,7 +768,12 @@ class plugin_allowlist {
         $result = [];
         $invalidentries = [];
         $plugintypes = core_component::get_plugin_types();
-        $lines = preg_split('/\R/u', $value) ?: [];
+        // Component names are ASCII: split bytes, never as UTF-8, so a stray byte is one invalid entry, not an
+        // error that would empty the whole list.
+        $lines = preg_split('/\r\n|\r|\n/', $value);
+        if ($lines === false) {
+            $lines = [$value];
+        }
 
         foreach ($lines as $line) {
             $component = trim($line);
