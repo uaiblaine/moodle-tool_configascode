@@ -163,19 +163,17 @@ final class marketplace_readiness_test extends \basic_testcase {
     }
 
     /**
-     * Only English strings ship (Strings): every other language directory is
-     * export-ignored, since translations reach sites through AMOS.
+     * Every language in git ships (Strings): sites install from GitHub downloads and release zips,
+     * so no language directory is export-ignored. The plugins directory's English-only package is
+     * built apart, by `mdl release-check --marketplace`.
      *
      * @return void
      */
-    public function test_only_english_strings_ship(): void {
+    public function test_every_language_ships(): void {
         $this->assertDirectoryExists($this->root() . '/lang/en');
-        $this->assertFalse($this->is_export_ignored('lang/en'));
         foreach (glob($this->root() . '/lang/*', GLOB_ONLYDIR) as $dir) {
             $lang = basename($dir);
-            if ($lang !== 'en') {
-                $this->assertTrue($this->is_export_ignored('lang/' . $lang), "lang/$lang would ship in the package.");
-            }
+            $this->assertFalse($this->is_export_ignored('lang/' . $lang), "lang/$lang is export-ignored.");
         }
     }
 
