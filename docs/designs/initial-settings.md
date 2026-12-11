@@ -37,7 +37,8 @@ status check.
 
 ## Proposal
 
-Three layers, one syntax per layer, the same environment resolution for all of them.
+Three layers of settings, one syntax per layer, the same environment resolution for all of them; I4 adds
+the default Dashboard, which is blocks, not settings.
 
 | Layer | File | Loaded by | Effect | Editable in the UI |
 |---|---|---|---|---|
@@ -105,6 +106,57 @@ The export page and `cli/convertpresets.php` gain a choice, "Forced policy" or "
 same conversion, the same refusals, emitted as `$defaults[...]` lines into `<env>.initial.php`. A
 preset of a configured site then becomes the birth configuration of the next one.
 
+### I4. The initial Dashboard
+
+The default Dashboard (`/my/indexsys.php`) and the default My courses page are not settings, so neither
+`local/defaults.php` nor `admin/cli/cfg.php` reaches them: they are rows of `block_instances` (and
+`block_positions`) in the system context, `pagetypepattern = 'my-index'`, `subpagepattern` the id of the
+`my_pages` row with no user and the name `__default` (My courses: `__courses`), each block's own settings
+a base64 serialised object in `configdata`. Core seeds them in `blocks_add_default_system_blocks()`
+(`lib/blocklib.php`) with a fixed set (Dashboard: `myoverview` and `timeline` in the content region,
+`calendar_month` and `recentlyaccesseditems` on the right; My courses: `myoverview`), with no setting or
+hook. Only the settings around the page are settings, and they belong to I1: `enabledashboard`,
+`defaulthomepage`, `allowguestmymoodle`.
+
+- **The file**: `policy/<env>.dashboard.php` (no `common.dashboard.php`: a page is one set of blocks, not a
+  sum of two), a PHP array per page (`__default`, `__courses`) listing per region the blocks in order,
+  each with its name, weight, visibility and its settings as a plain array, never base64:
+
+  ```php
+  <?php
+  defined('MOODLE_INTERNAL') || die();
+  $dashboard['__default']['content'] = [
+      ['block' => 'myoverview'],
+      ['block' => 'html', 'config' => ['title' => 'Welcome', 'text' => '<p>Start here.</p>', 'format' => 1]],
+  ];
+  $dashboard['__default']['side-pre'] = [
+      ['block' => 'calendar_upcoming'],
+  ];
+  ```
+
+- **At install**: the plugin's `db/install.php` replaces core's seeded blocks with the file's. It runs
+  after them: core seeds the system blocks when the `block` plugins are first installed
+  (`upgrade_plugins('block')`), and the `tool` type installs after `block`. The site is born with its
+  Dashboard, as it is born with its settings, provided `ENV` is set during the install.
+- **On a site that exists**: the apply command and page of I2, with the same two modes for the page as
+  a whole. **Missing only** writes the file's blocks only while the default page still holds core's seeded
+  set unchanged (compared by block names, regions and order); otherwise it reports the page as edited
+  and writes nothing. **Reset** replaces every block of the default page with the file's. Either mode may
+  then run core's "Reset Dashboard for all users" (`my_reset_page_for_all_users()`), a separate choice on
+  the page and a flag on the command, never implied: it removes every user's own blocks. Every block is
+  added through `block_manager::add_block()` and its settings through the block's own `instance_config_save()`,
+  so a block that keeps files or derived data does so as through the administration.
+- **The export**: the export page gains a source "The default Dashboard" that reads the default pages'
+  blocks and writes the file.
+- **Refusals**, in the export and in the apply, as the converter refuses paths and secrets: a block that
+  is not installed on the site (skipped and reported, as core's install skips it); a block's setting that
+  names an id of this site (a course, a category, a cohort, a user) or a file in the block's area (the
+  images of an HTML block), which cannot travel to another site (left out with a message, and the HTML
+  block's text kept only when it references no `@@PLUGINFILE@@`); blocks the theme requires, which core
+  creates on its own.
+- **Cluster**: the file is code deployed with the plugin; the apply writes the shared database under the
+  same lock as I2 and purges nothing node-local (core caches no block instance outside a request).
+
 ## What a cold node and a fresh cron do
 
 - The initial files are code deployed with the plugin to every node, like the policies; every node
@@ -120,6 +172,7 @@ preset of a configured site then becomes the birth configuration of the next one
 | I1 | `applydefaults.php`, `policy/*.initial.php` stubs, helper for the path, status check rows, README | 2 (no SQL, no install.xml), tests through `admin_setting::get_defaultsetting()` and `admin_apply_default_settings()` on a tree built with the include |
 | I2 | command and page, two modes, lock, `config_log`, refusals | 3 (writes configuration, capabilities), `secure-by-design` first |
 | I3 | converter output mode, page choice | 2 |
+| I4 | dashboard file, install step, apply and export of the default pages, refusals of non-portable block settings | 3 (writes block instances, an install step), `secure-by-design` first |
 
 No table is needed: the stored values are core's rows, and the record of each application is
 `config_log`.
@@ -133,3 +186,7 @@ No table is needed: the stored values are core's rows, and the record of each ap
    forced only? Core keeps most plugins' enabled state outside the settings (`modules.visible`,
    `filter_active`, ...), so `local/defaults.php` cannot carry it: it would be the apply command of I2
    calling the same `plugininfo` enable and disable code the hourly task calls, once.
+4. Decided (owner, 2026-12-10): the default Dashboard and My courses page get an initial counterpart,
+   designed in I4: a file of blocks per environment applied at install, by the apply command in the same
+   two modes, and produced by the export page; resetting every user's own Dashboard stays a separate,
+   explicit choice.
