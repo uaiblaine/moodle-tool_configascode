@@ -1,0 +1,189 @@
+{{!
+    This file is part of Moodle - http://moodle.org/
+
+    Moodle is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Moodle is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+}}
+{{!
+    @template tool_configascode/export_table_rows
+
+    The table of the export page, drawn by the tool_configascode/export_table module: one header row per section, the
+    rows of the open sections, and per row a segmented control (leave out, initial, forced). A refused row has no
+    value: its value cell says why.
+
+    Example context (json):
+    {
+        "hassections": true,
+        "labels": {
+            "changed": "Changed", "review": "Review", "incommon": "In a common file",
+            "incommontitle": "Declared in a common file.", "keep": "Keep this", "opensetting": "Open the setting",
+            "newtab": "Opens in a new tab", "inpreview": "whole value in the preview"
+        },
+        "sections": [
+            {
+                "index": 0,
+                "title": "Security > Site security settings",
+                "open": true,
+                "selectlabel": "Select the listed settings of Security > Site security settings",
+                "hasinitial": false,
+                "initialtext": "",
+                "hasforced": true,
+                "forcedtext": "1 forced",
+                "countstext": "2 of 6 listed",
+                "rows": [
+                    {
+                        "i": 0,
+                        "label": "Force users to log in",
+                        "display": "moodle/forcelogin",
+                        "selected": false,
+                        "locked": false,
+                        "changed": true,
+                        "review": "",
+                        "incommon": false,
+                        "handwritten": "",
+                        "lost": "",
+                        "inboth": "In both prod.php and prod.initial.php: the new files keep only one.",
+                        "reason": "",
+                        "selectlabel": "Select Force users to log in",
+                        "choicelabel": "In the export: Force users to log in",
+                        "value": {"empty": false, "notshown": false, "short": true, "long": false, "text": "0", "excerpt": "", "meta": "", "url": null, "inpreview": false},
+                        "default": {"empty": false, "notshown": false, "short": true, "long": false, "text": "1", "excerpt": "", "meta": "", "url": null, "inpreview": false},
+                        "infile": {"text": "In prod.php:", "value": {"empty": false, "notshown": false, "short": true, "long": false, "text": "1", "excerpt": "", "meta": "", "url": null, "inpreview": false}, "difference": null, "haskeep": true, "keep": false},
+                        "options": [
+                            {"value": "leaveout", "text": "Leave out", "btnclass": "btn-outline-secondary", "checked": false, "disabled": false, "title": ""},
+                            {"value": "initial", "text": "Initial", "btnclass": "btn-outline-info", "checked": false, "disabled": false, "title": ""},
+                            {"value": "forced", "text": "Forced", "btnclass": "btn-outline-primary", "checked": true, "disabled": false, "title": ""}
+                        ]
+                    },
+                    {
+                        "i": 1,
+                        "label": "SMTP password",
+                        "display": "moodle/smtppass",
+                        "selected": false,
+                        "locked": true,
+                        "changed": false,
+                        "review": "",
+                        "incommon": false,
+                        "handwritten": "Written by hand in the deployed file; the new file will not have it.",
+                        "lost": "In the deployed prod.php: the new files will not have it.",
+                        "inboth": "",
+                        "reason": "Not shown: holds a secret. Keep it in config.php.",
+                        "selectlabel": "Select SMTP password",
+                        "choicelabel": "In the export: SMTP password",
+                        "value": null,
+                        "default": {"empty": false, "notshown": true, "short": false, "long": false, "text": "Not shown", "excerpt": "", "meta": "", "url": null, "inpreview": false},
+                        "infile": null,
+                        "options": [
+                            {"value": "leaveout", "text": "Leave out", "btnclass": "btn-outline-secondary", "checked": true, "disabled": true, "title": ""}
+                        ]
+                    }
+                ]
+            }
+        ]
+    }
+}}
+<table class="table table-sm tool_configascode-table">
+    <thead>
+        <tr>
+            <th class="tool_configascode-col-check" scope="col">
+                <input type="checkbox" class="form-check-input" data-action="selectall" aria-label="{{#str}} export_selectall, tool_configascode {{/str}}">
+            </th>
+            <th scope="col">{{#str}} export_col_setting, tool_configascode {{/str}}</th>
+            <th class="tool_configascode-col-value" scope="col">{{#str}} export_col_value, tool_configascode {{/str}}</th>
+            <th class="tool_configascode-col-value" scope="col">{{#str}} export_col_default, tool_configascode {{/str}}</th>
+            <th class="tool_configascode-col-choice" scope="col">{{#str}} export_col_choice, tool_configascode {{/str}}</th>
+        </tr>
+    </thead>
+    <tbody>
+        {{#sections}}
+        <tr class="tool_configascode-section">
+            <td>
+                <input type="checkbox" class="form-check-input" data-action="selectsection" data-section="{{index}}" aria-label="{{selectlabel}}">
+            </td>
+            <th colspan="4">
+                <div class="d-flex justify-content-between flex-wrap align-items-center">
+                    <button type="button" class="btn btn-link p-0 text-reset fw-bold text-start tool_configascode-sectiontoggle"
+                        data-action="togglesection" data-section="{{index}}" aria-expanded="{{#open}}true{{/open}}{{^open}}false{{/open}}">
+                        {{#pix}} t/expanded, core {{/pix}}{{title}}
+                    </button>
+                    <span class="small text-muted fw-normal">
+                        {{#hasinitial}}<span class="badge bg-info text-white">{{initialtext}}</span>{{/hasinitial}}
+                        {{#hasforced}}<span class="badge bg-primary text-white">{{forcedtext}}</span>{{/hasforced}}
+                        {{countstext}}
+                    </span>
+                </div>
+            </th>
+        </tr>
+        {{#open}}
+        {{#rows}}
+        <tr class="tool_configascode-row{{#selected}} tool_configascode-selected{{/selected}}{{#locked}} tool_configascode-locked{{/locked}}">
+            <td>
+                <input type="checkbox" class="form-check-input" data-action="selectrow" data-row="{{i}}" aria-label="{{selectlabel}}"{{#selected}} checked{{/selected}}{{#locked}} disabled{{/locked}}>
+            </td>
+            <td>
+                <span class="fw-semibold">{{label}}</span>
+                {{#changed}}<span class="badge bg-secondary text-dark">{{labels.changed}}</span>{{/changed}}
+                {{#review}}<span class="badge bg-warning text-dark" title="{{review}}">{{labels.review}}</span>{{/review}}
+                {{#incommon}}<span class="badge bg-secondary text-dark" title="{{labels.incommontitle}}">{{labels.incommon}}</span>{{/incommon}}
+                <br><code>{{display}}</code>
+            </td>
+            <td class="tool_configascode-value">
+                {{#locked}}
+                <div class="tool_configascode-reason small">{{#pix}} t/locked, core {{/pix}}<span>{{reason}}</span></div>
+                {{#handwritten}}<div class="small text-muted">{{handwritten}}</div>{{/handwritten}}
+                {{#lost}}<div class="small text-muted">{{lost}}</div>{{/lost}}
+                {{/locked}}
+                {{#value}}{{> tool_configascode/export_value }}{{/value}}
+                {{#inboth}}<div class="tool_configascode-infile small">{{inboth}}</div>{{/inboth}}
+                {{#infile}}
+                <div class="tool_configascode-infile small">
+                    {{text}}
+                    {{#value}}<div class="fw-bold">{{> tool_configascode/export_value }}</div>{{/value}}
+                    {{#difference}}
+                    <div>{{meta}}</div>
+                    <div>{{first}}</div>
+                    <div class="tool_configascode-longvalue">{{excerpt}}</div>
+                    {{/difference}}
+                    {{#haskeep}}
+                    <div class="form-check">
+                        <input type="checkbox" class="form-check-input" id="tool_configascode-keep-{{i}}" data-action="keep" data-row="{{i}}"{{#keep}} checked{{/keep}}>
+                        <label class="form-check-label" for="tool_configascode-keep-{{i}}">{{labels.keep}}</label>
+                    </div>
+                    {{/haskeep}}
+                </div>
+                {{/infile}}
+            </td>
+            <td class="tool_configascode-value text-muted">{{#default}}{{> tool_configascode/export_value }}{{/default}}</td>
+            <td>
+                <div class="btn-group btn-group-sm" role="radiogroup" aria-label="{{choicelabel}}">
+                    {{#options}}
+                    <input type="radio" class="btn-check" name="tool_configascode-choice-{{i}}" id="tool_configascode-choice-{{i}}-{{value}}"
+                        value="{{value}}" data-action="choose" data-row="{{i}}"{{#checked}} checked{{/checked}}{{#disabled}} disabled{{/disabled}}>
+                    <label class="btn {{btnclass}}" for="tool_configascode-choice-{{i}}-{{value}}"{{#title}} title="{{title}}"{{/title}}>{{text}}</label>
+                    {{/options}}
+                </div>
+            </td>
+        </tr>
+        {{/rows}}
+        {{/open}}
+        {{/sections}}
+        {{^hassections}}
+        <tr>
+            <td colspan="5" class="text-center text-muted p-4">
+                {{#str}} export_nomatch, tool_configascode {{/str}}
+                <button type="button" class="btn btn-link p-0 align-baseline" data-action="resetfilters">{{#str}} export_clearfilters, tool_configascode {{/str}}</button>
+            </td>
+        </tr>
+        {{/hassections}}
+    </tbody>
+</table>

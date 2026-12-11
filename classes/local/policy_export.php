@@ -173,6 +173,27 @@ final class policy_export {
     }
 
     /**
+     * Writes preset XML to a file of this request's own directory, removed when the request ends, for
+     * {@see presetshelper}, which reads a file and cites its base name in the generated docblock.
+     *
+     * @param string $xml The preset XML.
+     * @param string $sourcename Name of the source (preset or uploaded file); cleaned, with '.xml' added when missing.
+     * @return string Absolute path of the file.
+     * @throws moodle_exception When the file cannot be written; the message names no path.
+     */
+    public static function source_file(string $xml, string $sourcename): string {
+        $basename = clean_filename(trim($sourcename)) ?: 'preset';
+        if (!str_ends_with(strtolower($basename), '.xml')) {
+            $basename .= '.xml';
+        }
+        $path = make_request_directory() . DIRECTORY_SEPARATOR . $basename;
+        if (file_put_contents($path, $xml) !== strlen($xml)) {
+            throw new moodle_exception('export_failed', 'tool_configascode');
+        }
+        return $path;
+    }
+
+    /**
      * Converts preset XML into the text of a policy file.
      *
      * @param string $xml The preset XML.
@@ -189,17 +210,7 @@ final class policy_export {
         }
         $environment = helper::normalise_environment($environment);
 
-        // The helper reads a file and cites its base name in the policy's docblock.
-        $basename = clean_filename(trim($sourcename)) ?: 'preset';
-        if (!str_ends_with(strtolower($basename), '.xml')) {
-            $basename .= '.xml';
-        }
-        $path = make_request_directory() . DIRECTORY_SEPARATOR . $basename;
-        if (file_put_contents($path, $xml) !== strlen($xml)) {
-            throw new moodle_exception('export_failed', 'tool_configascode');
-        }
-
-        $helper = new presetshelper($path);
+        $helper = new presetshelper(self::source_file($xml, $sourcename));
         $content = $helper->get_policy_content();
 
         return [

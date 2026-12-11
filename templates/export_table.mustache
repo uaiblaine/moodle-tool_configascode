@@ -1,0 +1,150 @@
+{{!
+    This file is part of Moodle - http://moodle.org/
+
+    Moodle is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Moodle is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+}}
+{{!
+    @template tool_configascode/export_table
+
+    Step 2 of the export page: the settings of the source, one row each, to mark initial, forced or left out.
+
+    The rows are drawn by the tool_configascode/export_table module from the data block, only for the open sections.
+    The data block is JSON encoded with every HTML-significant character escaped (export_page::json()).
+
+    Example context (json):
+    {
+        "steps": [
+            {"number": 1, "label": "Source", "current": false},
+            {"number": 2, "label": "Settings", "current": true},
+            {"number": 3, "label": "Preview", "current": false}
+        ],
+        "sourcesummary": "The current settings of this site · environment prod",
+        "changeurl": "https://example.org/admin/tool/configascode/export.php",
+        "introtext": "Initial is an editable default, written to policy/prod.initial.php.",
+        "hasdeployed": true,
+        "usefiles": true,
+        "loadedtext": "Choices loaded from the deployed prod.php (4) and prod.initial.php (2).",
+        "hasdiffers": true,
+        "differstext": "2 values differ from the files.",
+        "emptytext": "Started empty. The deployed files for prod are ignored.",
+        "nofiles": false,
+        "nofilestext": "No policy file declares anything for prod yet.",
+        "unread": {"hasunread": false, "files": []},
+        "hasthemes": true,
+        "themestext": "Not in this export: the settings of the other themes on this site (Classic).",
+        "categories": [{"name": "General"}, {"name": "Security"}],
+        "tablejson": "{}",
+        "hidden": [{"name": "sesskey", "value": "abc"}, {"name": "step", "value": "preview"}]
+    }
+}}
+<div id="tool_configascode-export-table" class="tool_configascode-export" data-region="exporttable">
+    {{> tool_configascode/export_steps }}
+    <p class="text-muted">{{sourcesummary}} · <a href="{{changeurl}}">{{#str}} export_change, tool_configascode {{/str}}</a></p>
+    <p>{{introtext}}</p>
+
+    {{#hasdeployed}}
+    <div class="alert alert-info" data-region="loaded"{{^usefiles}} hidden{{/usefiles}}>
+        {{loadedtext}}
+        <button type="button" class="btn btn-link p-0 align-baseline" data-action="startempty">{{#str}} export_startempty, tool_configascode {{/str}}</button>
+        {{#hasdiffers}}
+        <br>{{differstext}}
+        <button type="button" class="btn btn-link p-0 align-baseline" data-action="showdiffers">{{#str}} export_showdiffers, tool_configascode {{/str}}</button>
+        <button type="button" class="btn btn-link p-0 align-baseline ms-2" data-action="keepall">{{#str}} export_keepall, tool_configascode {{/str}}</button>
+        {{/hasdiffers}}
+    </div>
+    <div class="alert alert-info" data-region="empty"{{#usefiles}} hidden{{/usefiles}}>
+        {{emptytext}}
+        <button type="button" class="btn btn-link p-0 align-baseline" data-action="loadfiles">{{#str}} export_loadfiles, tool_configascode {{/str}}</button>
+    </div>
+    {{/hasdeployed}}
+    {{#nofiles}}
+    <div class="alert alert-info">{{nofilestext}}</div>
+    {{/nofiles}}
+    {{> tool_configascode/export_unread }}
+
+    <div class="tool_configascode-counters mb-3">
+        <button type="button" class="tool_configascode-counter" data-action="counter" data-counter="initial" aria-pressed="false">
+            <span class="tool_configascode-swatch tool_configascode-swatch-initial"></span>
+            <strong data-region="count-initial">0</strong>
+            <span>{{#str}} export_counter_initial, tool_configascode {{/str}}</span>
+        </button>
+        <button type="button" class="tool_configascode-counter" data-action="counter" data-counter="forced" aria-pressed="false">
+            <span class="tool_configascode-swatch tool_configascode-swatch-forced"></span>
+            <strong data-region="count-forced">0</strong>
+            <span>{{#str}} export_counter_forced, tool_configascode {{/str}}</span>
+        </button>
+        <button type="button" class="tool_configascode-counter" data-action="counter" data-counter="leaveout" aria-pressed="false">
+            <span class="tool_configascode-swatch tool_configascode-swatch-leaveout"></span>
+            <strong data-region="count-leaveout">0</strong>
+            <span>{{#str}} export_counter_leaveout, tool_configascode {{/str}}</span>
+        </button>
+        <button type="button" class="tool_configascode-counter" data-action="counter" data-counter="locked" aria-pressed="false">
+            <span class="tool_configascode-swatch tool_configascode-swatch-locked"></span>
+            <strong data-region="count-locked">0</strong>
+            <span>{{#str}} export_counter_locked, tool_configascode {{/str}}</span>
+        </button>
+    </div>
+
+    <div class="tool_configascode-filters d-flex flex-wrap align-items-center mb-2">
+        <label class="visually-hidden" for="tool_configascode-search">{{#str}} export_search, tool_configascode {{/str}}</label>
+        <input type="search" id="tool_configascode-search" class="form-control tool_configascode-search" data-region="search"
+            placeholder="{{#str}} export_search_placeholder, tool_configascode {{/str}}" autocomplete="off">
+        <label class="visually-hidden" for="tool_configascode-category">{{#str}} export_category, tool_configascode {{/str}}</label>
+        <select id="tool_configascode-category" class="form-select tool_configascode-select" data-region="category">
+            <option value="">{{#str}} export_allsections, tool_configascode {{/str}}</option>
+            {{#categories}}
+            <option value="{{name}}">{{name}}</option>
+            {{/categories}}
+        </select>
+        <div class="btn-group" role="group" aria-label="{{#str}} export_view, tool_configascode {{/str}}">
+            <button type="button" class="btn btn-outline-secondary" data-action="view" data-view="changed" aria-pressed="true">{{#str}} export_view_changed, tool_configascode {{/str}}</button>
+            <button type="button" class="btn btn-outline-secondary" data-action="view" data-view="all" aria-pressed="false">{{#str}} export_view_all, tool_configascode {{/str}}</button>
+        </div>
+        <label class="visually-hidden" for="tool_configascode-choicefilter">{{#str}} export_choicefilter, tool_configascode {{/str}}</label>
+        <select id="tool_configascode-choicefilter" class="form-select tool_configascode-select" data-region="choicefilter">
+            <option value="">{{#str}} export_filter_any, tool_configascode {{/str}}</option>
+            <option value="initial">{{#str}} export_filter_initial, tool_configascode {{/str}}</option>
+            <option value="forced">{{#str}} export_filter_forced, tool_configascode {{/str}}</option>
+            <option value="leaveout">{{#str}} export_filter_leaveout, tool_configascode {{/str}}</option>
+            <option value="locked">{{#str}} export_filter_locked, tool_configascode {{/str}}</option>
+            <option value="review">{{#str}} export_filter_review, tool_configascode {{/str}}</option>
+            <option value="differs">{{#str}} export_filter_differs, tool_configascode {{/str}}</option>
+            <option value="selected">{{#str}} export_filter_selected, tool_configascode {{/str}}</option>
+        </select>
+    </div>
+    {{#hasthemes}}
+    <p class="small text-muted">{{themestext}}</p>
+    {{/hasthemes}}
+    <div class="d-flex justify-content-between flex-wrap align-items-center mb-1">
+        <span class="small text-muted" data-region="shown" aria-live="polite"></span>
+        <span>
+            <button type="button" class="btn btn-link btn-sm" data-action="expandall">{{#str}} export_expandall, tool_configascode {{/str}}</button>
+            <button type="button" class="btn btn-link btn-sm" data-action="collapseall">{{#str}} export_collapseall, tool_configascode {{/str}}</button>
+        </span>
+    </div>
+
+    <div class="tool_configascode-tablewrap" data-region="table">
+        <p class="text-muted">{{#str}} export_loading, tool_configascode {{/str}}</p>
+    </div>
+    {{> tool_configascode/export_table_footer }}
+
+    <form method="post" action="{{changeurl}}" data-region="previewform">
+        {{#hidden}}
+        <input type="hidden" name="{{name}}" value="{{value}}">
+        {{/hidden}}
+        <input type="hidden" name="choices" value="">
+        <input type="hidden" name="usefiles" value="1">
+    </form>
+    <script type="application/json" data-region="tabledata">{{{tablejson}}}</script>
+</div>

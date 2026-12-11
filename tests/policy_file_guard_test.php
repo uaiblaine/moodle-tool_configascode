@@ -141,6 +141,29 @@ final class policy_file_guard_test extends basic_testcase {
     }
 
     /**
+     * Requested directly, applydefaults.php ends before it loads anything: no output, no path; so it does without the
+     * $defaults core's admin tree puts in scope. Included as core includes local/defaults.php ($CFG, $defaults and
+     * MOODLE_INTERNAL), it runs and keeps the defaults it was given (the shipped initial files declare nothing).
+     */
+    public function test_applydefaults_refuses_a_direct_request(): void {
+        $file = var_export(dirname(__DIR__) . '/applydefaults.php', true);
+        $show = 'echo json_encode($defaults ?? "none");';
+
+        [$output, $status] = self::run_php('include ' . $file . '; ' . $show);
+        $this->assertSame('', $output);
+        $this->assertSame(0, $status);
+
+        [$output, $status] = self::run_php('$CFG = new stdClass(); include ' . $file . '; ' . $show);
+        $this->assertSame('', $output);
+        $this->assertSame(0, $status);
+
+        [$output, $status] = self::run_php("define('MOODLE_INTERNAL', true); \$CFG = new stdClass(); "
+            . '$defaults = ["moodle" => ["forcelogin" => 0]]; include ' . $file . '; ' . $show);
+        $this->assertSame('{"moodle":{"forcelogin":0}}', $output);
+        $this->assertSame(0, $status);
+    }
+
+    /**
      * A $CFG that is not an object (a string, here) is no configuration either: applypolicy.php ends before using it.
      */
     public function test_applypolicy_refuses_a_cfg_that_is_not_an_object(): void {

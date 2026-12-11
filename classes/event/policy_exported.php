@@ -20,9 +20,10 @@ namespace tool_configascode\event;
  * A policy file was generated on the export page, previewed or downloaded.
  *
  * The page's counterpart of core's preset_previewed and preset_downloaded events: it reads the site's settings
- * or a preset, so the log says who exported what. The 'other' data: 'source' ('site', 'preset' or 'upload'),
- * 'presetid' (the stored preset, null otherwise), 'environment' (the normalised name the file carries) and
- * 'download' (whether the file was sent rather than shown).
+ * or a preset, so the log says who exported what, never a value. The 'other' data: 'source' ('site', 'preset' or
+ * 'upload'), 'presetid' (the stored preset, null otherwise), 'environment' (the normalised name the files carry),
+ * 'download' (whether a file was sent rather than both shown) and 'file' ('forced' or 'initial', the file sent; null or
+ * absent for a preview).
  *
  * @package     tool_configascode
  * @copyright   2026 Anderson Blaine
@@ -54,7 +55,11 @@ class policy_exported extends \core\event\base {
      * @return string
      */
     public function get_description(): string {
-        $action = empty($this->other['download']) ? 'previewed' : 'downloaded';
+        $action = match ($this->other['file'] ?? null) {
+            'forced' => 'downloaded the forced file of',
+            'initial' => 'downloaded the initial file of',
+            default => empty($this->other['download']) ? 'previewed' : 'downloaded',
+        };
         $source = match ($this->other['source']) {
             'preset' => "the preset with id {$this->other['presetid']}",
             'upload' => 'an uploaded preset file',

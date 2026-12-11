@@ -1,0 +1,53 @@
+{{!
+    This file is part of Moodle - http://moodle.org/
+
+    Moodle is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Moodle is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+}}
+{{!
+    @template tool_configascode/export_table_footer
+
+    The action bar of the export table: the selection, the batch actions with their undo, the totals and the
+    preview button. It follows the table and stays at the bottom of the window while the table is on screen
+    (position: sticky in styles.css), growing to as many lines as its contents need. The batch actions, the
+    selection controls and the undo are hidden until there is something for them to act on, so the bar is one line
+    tall otherwise; their hidden attribute sits on elements without a display utility, which would override it. Core's sticky footer is not
+    used: Boost gives it a fixed height and hides what does not fit. Its controls are wired by the
+    tool_configascode/export_table module.
+
+    Example context (json):
+    {
+    }
+}}
+<div class="tool_configascode-footer" data-region="tool_configascode-exportfooter">
+    <div role="status" data-region="undo" hidden>
+        <div class="alert alert-success d-flex justify-content-between align-items-center py-1 px-2 mb-2">
+            <span data-region="undotext"></span>
+            <button type="button" class="btn btn-sm btn-outline-secondary" data-action="undo">{{#str}} export_undo, tool_configascode {{/str}}</button>
+        </div>
+    </div>
+    <div class="tool_configascode-footerrow d-flex justify-content-between align-items-center flex-wrap">
+        <div class="tool_configascode-footergroup d-flex align-items-center flex-wrap">
+            <span data-region="selcount" aria-live="polite"></span>
+            <button type="button" class="btn btn-link btn-sm" data-action="showselected" hidden>{{#str}} export_showselected, tool_configascode {{/str}}</button>
+            <button type="button" class="btn btn-outline-secondary" data-action="batch" data-kind="initial" hidden>{{#str}} export_batch_initial, tool_configascode {{/str}}</button>
+            <button type="button" class="btn btn-outline-secondary" data-action="batch" data-kind="forced" hidden>{{#str}} export_batch_forced, tool_configascode {{/str}}</button>
+            <button type="button" class="btn btn-outline-secondary" data-action="batch" data-kind="leaveout" hidden>{{#str}} export_batch_leaveout, tool_configascode {{/str}}</button>
+            <button type="button" class="btn btn-link btn-sm" data-action="clearselection" hidden>{{#str}} export_clearselection, tool_configascode {{/str}}</button>
+        </div>
+        <div class="tool_configascode-footergroup d-flex align-items-center flex-wrap">
+            <span class="small" data-region="totals"></span>
+            <button type="button" class="btn btn-primary" data-action="preview" disabled>{{#str}} export_previewfiles, tool_configascode {{/str}}</button>
+        </div>
+    </div>
+</div>
