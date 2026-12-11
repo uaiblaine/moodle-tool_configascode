@@ -3,6 +3,15 @@
 All notable changes to this fork are documented in this file. Upstream's changes are in
 [martinholden/moodle-tool_configascode](https://github.com/martinholden/moodle-tool_configascode).
 
+## [2026121101] - 2026-12-11 (fork 1.0.1+uai.7)
+
+### Fixed
+
+- A time of day keeps its minutes. The converter and the export page wrote only the hour (for example
+  `backup/backup_auto_hour`) and left `backup_auto_minute` out, so a forced policy locked the hour and kept
+  whatever minutes the site had. **Convert or export again any policy that holds a time of day.** The export
+  table lists the minutes as a row of their own, forced or left out.
+
 ## [2026121100] - 2026-12-11 (fork 1.0.1+uai.6)
 
 ### Added

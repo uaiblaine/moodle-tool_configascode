@@ -323,4 +323,31 @@ final class preset_rules_db_test extends advanced_testcase {
             }
         }
     }
+
+    /**
+     * A time of day is two settings: the admin tree lists the hour, and a preset holds the minutes in an attribute of
+     * the hour's element named after them. Both are written; the minutes of an element of their own are written once,
+     * and no other attribute adds a line.
+     */
+    public function test_a_time_setting_keeps_its_minutes(): void {
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $hour = "\$CFG->forced_plugin_settings['backup']['backup_auto_hour'] = 2;";
+        $minute = "\$CFG->forced_plugin_settings['backup']['backup_auto_minute'] = ";
+        $policy = static fn(string $settings): string => (new presetshelper(self::preset(
+            '<BACKUP><SETTINGS>' . $settings . '</SETTINGS></BACKUP>'
+        )))->get_policy_content();
+
+        $with = $policy('<BACKUP_AUTO_HOUR backup_auto_minute="30" other="1">2</BACKUP_AUTO_HOUR>');
+        $own = $policy('<BACKUP_AUTO_HOUR backup_auto_minute="30">2</BACKUP_AUTO_HOUR><BACKUP_AUTO_MINUTE>45</BACKUP_AUTO_MINUTE>');
+        $without = $policy('<BACKUP_AUTO_HOUR>2</BACKUP_AUTO_HOUR>');
+
+        $this->assertStringContainsString($hour, $with);
+        $this->assertStringContainsString($minute . '30;', $with);
+        $this->assertStringNotContainsString("'other'", $with);
+        $this->assertSame(1, substr_count($own, $minute));
+        $this->assertStringContainsString($minute . '45;', $own);
+        $this->assertStringContainsString($hour, $without);
+        $this->assertStringNotContainsString($minute, $without);
+    }
 }

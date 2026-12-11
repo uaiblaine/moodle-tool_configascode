@@ -246,6 +246,8 @@ php public/admin/tool/configascode/cli/convertpresets.php \
     --env="myenv"
 ```
 
+A time of day is two settings (`backup/backup_auto_hour` and `backup_auto_minute`): both are converted. On the export page they are two rows, each marked on its own, and neither can be initial.
+
 This copies the preset's supported `$CFG` settings into a policy file and sets the disabled-plugin list through `tool_configascode/plugindenylist`. See [Plugin allowlist and denylist](#plugin-allowlist-and-denylist). Use `--replace` when you intentionally want to replace an existing policy file.
 
 The generated file is PHP that every request includes, and a forced value wins at once, so the converter judges the preset before anything reaches the file. It writes every value with `var_export()` and skips, printing why:

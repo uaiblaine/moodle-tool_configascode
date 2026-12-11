@@ -527,7 +527,7 @@ final class export_table {
             }
         }
         // Every value the row could write as initial must be one core takes.
-        $initial = true;
+        $initial = empty($tree['forcedonly']);
         foreach ([$classified['value'], $files['envinitial']['entries'][$name]['value'] ?? null] as $candidate) {
             if ($candidate !== null && $classified['refusal'] === null) {
                 $initial = $initial && initial_value::from_stored($this->setting($plugin, $setting), $candidate)[0];
@@ -732,7 +732,8 @@ final class export_table {
      * anyone else no page is listed and every row falls in the "not in the tree" section.
      *
      * @return array An array with 'sections' (by id 'page:<name>': 'type', 'path', 'page') and 'settings' (by
-     *     'plugin/name', lower-cased: 'label', 'page', 'section', 'default'), both in the tree's order.
+     *     'plugin/name', lower-cased: 'label', 'page', 'section', 'default', and 'forcedonly' for the minutes of a time
+     *     of day), both in the tree's order.
      */
     private function admin_tree(): array {
         global $CFG;
@@ -781,6 +782,17 @@ final class export_table {
                     'section' => $section,
                     'default' => self::core_default($setting),
                 ];
+                if ($setting instanceof \admin_setting_configtime) {
+                    // The minutes are a setting of their own, never an initial one: core reads a custom default of a
+                    // time of day only under the hour's name. No default, as the hour has none.
+                    $tree['settings'][strtolower($plugin . '/' . $setting->name2)] ??= [
+                        'label' => (string)$setting->visiblename,
+                        'page' => $child->name,
+                        'section' => $section,
+                        'default' => null,
+                        'forcedonly' => true,
+                    ];
+                }
             }
         }
     }

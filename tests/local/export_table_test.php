@@ -731,4 +731,54 @@ final class export_table_test extends advanced_testcase {
         $this->assertSame('604800', $row['default']['text']);
         $this->assertFalse($row['changed']);
     }
+
+    /**
+     * The minutes of a time of day are a row of their own beside the hour, from the current settings of the site: forced
+     * or left out, never initial, since core reads a custom default only under the hour's name. The value is the stored
+     * one, a minute core's preset reader would replace with the default included.
+     */
+    public function test_the_minutes_of_a_time_setting_are_a_forced_row(): void {
+        global $CFG;
+        // The export page loads the admin library before it asks for the site's settings.
+        require_once($CFG->libdir . '/adminlib.php');
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        set_config('backup_auto_hour', 2, 'backup');
+        set_config('backup_auto_minute', 7, 'backup');
+        $table = export_table::from_source(...[...policy_export::site_settings_xml(), 'Production']);
+        $rows = self::rows($table->get_table());
+
+        $hour = $rows['s:backup/backup_auto_hour'];
+        $minute = $rows['s:backup/backup_auto_minute'] ?? null;
+        $this->assertNotNull($minute);
+        $this->assertSame('7', $minute['value']['text']);
+        $this->assertSame($hour['page'], $minute['page']);
+        $this->assertSame(['forced', 'leaveout'], $minute['kinds']);
+        $content = $table->build([
+            ['key' => 's:backup/backup_auto_hour', 'kind' => 'forced'],
+            ['key' => 's:backup/backup_auto_minute', 'kind' => 'forced'],
+        ])['forced']['content'];
+        $this->assertStringContainsString("['backup']['backup_auto_hour'] = 2;", $content);
+        $this->assertStringContainsString("['backup']['backup_auto_minute'] = 7;", $content);
+        [$error] = self::try_build($table, [['key' => 's:backup/backup_auto_minute', 'kind' => 'initial']]);
+        $this->assertSame('export_invalidchoice', $error);
+    }
+
+    /**
+     * An initial file's line for the minutes of a time of day is listed as one no row can carry: core would never read it.
+     */
+    public function test_an_initial_line_for_the_minutes_is_lost(): void {
+        $table = $this->table(
+            '<BACKUP><SETTINGS><BACKUP_AUTO_HOUR backup_auto_minute="30">2</BACKUP_AUTO_HOUR></SETTINGS></BACKUP>',
+            ['prod.initial.php' => "<?php\n\$defaults['backup']['backup_auto_minute'] = 30;\n"]
+        );
+
+        $view = $table->get_table();
+
+        $this->assertSame(['forced', 'leaveout'], self::rows($view)['s:backup/backup_auto_minute']['kinds']);
+        $this->assertSame(
+            [['line' => 2, 'name' => 'backup/backup_auto_minute', 'reason' => 'unsupported']],
+            $view['lost']['envinitial']
+        );
+    }
 }
