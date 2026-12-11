@@ -3,6 +3,29 @@
 All notable changes to this fork are documented in this file. Upstream's changes are in
 [martinholden/moodle-tool_configascode](https://github.com/martinholden/moodle-tool_configascode).
 
+## [2026121100] - 2026-12-11 (fork 1.0.1+uai.6)
+
+### Added
+
+- The initial files can be applied to a site that is already installed: the page **Apply initial settings**
+  (Site administration > Plugins > Admin tools > Configuration as Code) shows, setting by setting, the current
+  value, the initial value and what would happen, then writes; `cli/applyinitial.php` does the same (a dry run
+  unless `--run`). Two modes: **Missing settings only** (settings without a value) and **Reset** (every declared
+  setting). A run needs `moodle/site:config`, refuses the environments the policy synchronisation refuses and
+  holds its lock, saves each value through the setting itself (validation, `config_log`, updated callbacks),
+  and leaves forced settings, refused ones and values a setting would not keep as given. It writes only what its
+  preview showed, and applies nothing while an initial file holds a statement that can
+  change more than the one setting it assigns.
+
+### Fixed
+
+- Initial files now hold multiple choices, durations, file sizes, the weekend and the front page lists as the
+  arrays core reads. Written as text, as 2026121002 wrote them, core ignored them at install, and a multiple
+  select's settings page stopped with a TypeError. **Export again any initial file that holds one of these
+  settings.** Settings core cannot take as an initial value (a time of day, a grade aggregation, emoticons, a
+  non-empty list of users with a capability) are no longer offered as Initial on the export page.
+- The export table no longer marks a duration holding core's default as changed.
+
 ## [2026121002] - 2026-12-11 (fork 1.0.1+uai.5)
 
 ### Added

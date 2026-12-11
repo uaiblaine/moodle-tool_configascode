@@ -361,9 +361,11 @@ final class export_page {
             }
             foreach ($lost[$fileid] as $line) {
                 $a = ['line' => $line['line'], 'name' => self::display_key('s:' . $line['name']), 'file' => $names['forced']];
-                $text = ($line['reason'] === export_table::LOST_REFUSED)
-                    ? get_string('export_lostrefusedline', 'tool_configascode', $a)
-                    : get_string('export_lostbothline', 'tool_configascode', $a);
+                $text = match ($line['reason']) {
+                    export_table::LOST_REFUSED => get_string('export_lostrefusedline', 'tool_configascode', $a),
+                    export_table::LOST_UNSUPPORTED => get_string('export_lostunsupportedline', 'tool_configascode', $a),
+                    export_table::LOST_BOTH => get_string('export_lostbothline', 'tool_configascode', $a),
+                };
                 $lines[] = ['line' => $line['line'], 'text' => $text];
             }
             usort($lines, fn(array $a, array $b): int => $a['line'] <=> $b['line']);

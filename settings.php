@@ -39,6 +39,13 @@ if ($hassiteconfig) {
         'moodle/site:config'
     ));
 
+    $ADMIN->add('tool_configascode_category', new admin_externalpage(
+        'tool_configascode_applyinitial',
+        get_string('applyinitial', 'tool_configascode'),
+        new moodle_url('/admin/tool/configascode/applyinitial.php'),
+        'moodle/site:config'
+    ));
+
     $settings->add(new admin_setting_configcheckbox(
         'tool_configascode/sync_policy_task_enabled',
         get_string('sync_policy_task_enabled', 'tool_configascode'),

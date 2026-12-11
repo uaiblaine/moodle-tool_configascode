@@ -63,6 +63,9 @@ final class export_table {
     /** Why a deployed line is lost: both environment files declare the setting, and its row goes to one at most. */
     public const LOST_BOTH = 'both';
 
+    /** Why a deployed initial line is lost: core cannot take its setting as an initial value. */
+    public const LOST_UNSUPPORTED = 'unsupported';
+
     /** The setting a list of disabled plugins reaches, as an unread line of the reader names it. */
     private const DENYLIST_SETTING = 'tool_configascode/plugindenylist';
 
@@ -98,6 +101,9 @@ final class export_table {
 
     /** @var string[] What the rules left out of the source, as the converter says it. */
     private array $leftout = [];
+
+    /** @var ?array The admin settings by 'plugin/name', once a row needed one. */
+    private ?array $settings = null;
 
     /**
      * The table of a source given as XML, its file written to this request's own directory.
@@ -207,16 +213,18 @@ final class export_table {
                 continue;
             }
             $usefile = $marked[$key]['keep'] || !$row['insource'];
-            $setting = [
-                'plugin' => $row['plugin'],
-                'name' => $row['name'],
-                'value' => $usefile ? $row['deployed']['php'] : $row['value'],
-                'stored' => $usefile ? $row['deployed']['value'] : $row['value'],
-            ];
+            $stored = $usefile ? $row['deployed']['value'] : $row['value'];
+            $value = $usefile ? $row['deployed']['php'] : $row['value'];
+            if (is_array($value)) {
+                $value = $stored;
+            }
+            $setting = ['plugin' => $row['plugin'], 'name' => $row['name'], 'value' => $value, 'stored' => $stored];
             if ($marked[$key]['kind'] === self::KIND_FORCED) {
                 $forced[$key] = $setting;
             } else {
-                $initial[$key] = $setting;
+                // The initial file takes the form core reads: an array for a multiple choice, a duration and the like.
+                [, $form] = initial_value::from_stored($this->setting($row['plugin'], $row['name']), $stored);
+                $initial[$key] = is_array($form) ? ['value' => $form] + $setting : $setting;
             }
             foreach ($row['review'] as $code) {
                 $messages[] = presetshelper::review_message($code, $row['plugin'], $row['name']);
@@ -346,6 +354,12 @@ final class export_table {
                 foreach ($row['declaredin'] as $file => $line) {
                     $lost[$file][] = ['line' => $line, 'name' => $name, 'reason' => self::LOST_REFUSED];
                 }
+            } else if ($row['type'] === 'setting' && !$row['initial'] && isset($row['declaredin']['envinitial'])) {
+                $lost['envinitial'][] = [
+                    'line' => $row['declaredin']['envinitial'],
+                    'name' => $name,
+                    'reason' => self::LOST_UNSUPPORTED,
+                ];
             } else if (count($row['declaredin']) > 1) {
                 $lost['envinitial'][] = [
                     'line' => $row['declaredin']['envinitial'],
@@ -399,9 +413,10 @@ final class export_table {
     }
 
     /**
-     * The kinds a row accepts: none when refused; forced or left out for a plugin row, and for a setting of a section
+     * The kinds a row accepts: none when refused; forced or left out for a plugin row, for a setting of a section
      * named 'moodle', which as initial would land among core's own custom defaults
-     * ({@see presetshelper::render_initial_policy()} refuses it); all three for any other setting.
+     * ({@see presetshelper::render_initial_policy()} refuses it), and for a value core cannot take as an initial one
+     * ({@see initial_value::from_stored()}); all three for any other setting.
      *
      * @param array $row A row.
      * @return string[]
@@ -410,7 +425,7 @@ final class export_table {
         if ($row['refusal'] !== null) {
             return [];
         }
-        if ($row['type'] === 'plugin' || $row['plugin'] === 'moodle') {
+        if ($row['type'] === 'plugin' || $row['plugin'] === 'moodle' || !$row['initial']) {
             return [self::KIND_FORCED, self::KIND_LEAVE_OUT];
         }
         return [self::KIND_INITIAL, self::KIND_FORCED, self::KIND_LEAVE_OUT];
@@ -481,6 +496,7 @@ final class export_table {
                 'deployed' => isset($files['env']['denylist'][$component]) ? ['kind' => self::KIND_FORCED] : null,
                 'incommon' => isset($files['common']['denylist'][$component]),
                 'declaredin' => [],
+                'initial' => false,
             ];
         }
         $this->sections[self::SECTION_PLUGINS] = ['type' => self::SECTION_PLUGINS, 'path' => [], 'page' => null];
@@ -510,7 +526,15 @@ final class export_table {
                 $deployed ??= ['kind' => $kind] + $files[$file]['entries'][$name];
             }
         }
+        // Every value the row could write as initial must be one core takes.
+        $initial = true;
+        foreach ([$classified['value'], $files['envinitial']['entries'][$name]['value'] ?? null] as $candidate) {
+            if ($candidate !== null && $classified['refusal'] === null) {
+                $initial = $initial && initial_value::from_stored($this->setting($plugin, $setting), $candidate)[0];
+            }
+        }
         $this->rows[self::SETTING_KEY . $name] = [
+            'initial' => $initial,
             'key' => self::SETTING_KEY . $name,
             'type' => 'setting',
             'plugin' => $plugin,
@@ -550,7 +574,8 @@ final class export_table {
         $deployed = null;
         if ($row['deployed'] !== null) {
             $filevalue = $row['deployed']['value'] ?? null;
-            $differs = ($row['type'] === 'plugin') ? !$row['insource'] : ($row['insource'] && $row['value'] !== $filevalue);
+            $differs = ($row['type'] === 'plugin') ? !$row['insource'] : ($row['insource']
+                && !initial_value::same($this->setting($row['plugin'], $row['name']), (string)$row['value'], (string)$filevalue));
             $deployed = [
                 'kind' => $row['deployed']['kind'],
                 'value' => ($refused || $filevalue === null) ? null : self::value_view($filevalue),
@@ -563,6 +588,9 @@ final class export_table {
         $start = $row['deployed']['kind'] ?? null;
         if ($start === null && $row['type'] === 'plugin' && $row['incommon'] && !$this->env_writes_list()) {
             $start = self::KIND_FORCED;
+        }
+        if (!in_array($start, self::kinds($row), true)) {
+            $start = null;
         }
         $filekinds = ['env' => self::KIND_FORCED, 'envinitial' => self::KIND_INITIAL];
         return [
@@ -779,13 +807,20 @@ final class export_table {
         if (is_scalar($default)) {
             return trim((string)$default);
         }
-        if (!is_array($default)) {
-            return null;
-        }
-        if ($setting instanceof \admin_setting_configmulticheckbox) {
-            // Its default marks the checked keys; the table holds the keys.
-            $default = array_keys(array_filter($default));
-        }
-        return (array_filter($default, fn($item): bool => !is_scalar($item)) === []) ? implode(',', $default) : null;
+        return is_array($default) ? initial_value::to_stored($setting, $default) : null;
+    }
+
+    /**
+     * The admin setting of a row, which says what form its initial value takes.
+     *
+     * Only for a holder of moodle/site:config, as {@see self::admin_tree()} reads the tree.
+     *
+     * @param string $plugin Plugin name, 'none' for core.
+     * @param string $name Setting name.
+     * @return ?\admin_setting
+     */
+    private function setting(string $plugin, string $name): ?\admin_setting {
+        $this->settings ??= has_capability('moodle/site:config', \context_system::instance()) ? initial_value::settings() : [];
+        return $this->settings[$plugin . '/' . $name] ?? null;
     }
 }

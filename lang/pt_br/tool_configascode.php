@@ -25,6 +25,54 @@
 $string['acceptrefused_expected'] = 'Nada foi alterado: o ambiente esperado \'{$a->expected}\' foi comparado com o ambiente que este nó resolveu, \'{$a->current}\' (de ENV, ou a política padrão quando ENV não está definido), e eles diferem. Confira o valor de ENV deste processo (o sudo o descarta, a menos que seja passado na linha de comando: sudo -u www-data ENV=prod php ...).';
 $string['acceptrefused_noenv'] = 'Nada foi alterado: ENV não está definido para este processo, então ele aplica a política \'{$a}\'. O sudo descarta ENV, a menos que seja passado na linha de comando (sudo -u www-data ENV=prod php ...). Se a política \'{$a}\' é a pretendida, execute de novo com --expected-env={$a}.';
 $string['allowlistrefused'] = 'Aplicação da lista de plugins ignorada: este nó força as listas de plugins na sua política, e a sincronização da política também se recusaria, então nenhum plugin foi alterado. {$a}';
+$string['apply_action_change'] = 'Substituir';
+$string['apply_action_create'] = 'Incluir';
+$string['apply_action_forced'] = 'Forçada';
+$string['apply_action_invalid'] = 'Valor não aceito';
+$string['apply_action_keep'] = 'Manter';
+$string['apply_action_same'] = 'Já está assim';
+$string['apply_action_unknown'] = 'Não é configuração deste site';
+$string['apply_action_unsupported'] = 'Não pode ser inicial';
+$string['apply_astext'] = 'O arquivo escreve este valor como texto, que o core ignora na instalação. Exporte as configurações novamente.';
+$string['apply_col_current'] = 'Valor atual';
+$string['apply_col_initial'] = 'Valor inicial';
+$string['apply_col_result'] = 'O que acontece';
+$string['apply_col_setting'] = 'Configuração';
+$string['apply_done'] = 'Configurações gravadas: {$a}';
+$string['apply_environment'] = 'Ambiente: {$a}';
+$string['apply_fullvalue'] = 'Valor completo';
+$string['apply_group_skip'] = 'Não serão gravadas ({$a})';
+$string['apply_group_unchanged'] = 'Sem alteração ({$a})';
+$string['apply_group_write'] = 'Serão gravadas ({$a})';
+$string['apply_mode'] = 'O que aplicar';
+$string['apply_mode_missing'] = 'Só as configurações ausentes';
+$string['apply_mode_missing_desc'] = 'Grava o valor inicial onde a configuração não tem nenhum e mantém os valores salvos. Como na página dela, gravar uma configuração pode alterar outras relacionadas.';
+$string['apply_mode_reset'] = 'Redefinir';
+$string['apply_mode_reset_desc'] = 'Grava todos os valores iniciais, substituindo o que foi salvo depois.';
+$string['apply_nofiles'] = 'Não há configurações iniciais implantadas para o ambiente {$a}.';
+$string['apply_nothing'] = 'Não há nada a gravar neste modo.';
+$string['apply_notkept'] = 'A configuração gravou outro valor';
+$string['apply_pending'] = 'Configurações que só agora podem ser gravadas: {$a}. Gere a prévia novamente, confira e grave.';
+$string['apply_preview'] = 'Mostrar o que vai acontecer';
+$string['apply_refusalintro'] = 'Este nó não pode aplicar as configurações iniciais.';
+$string['apply_rejected'] = 'Estas configurações apresentaram problema:';
+$string['apply_rejectedline'] = '{$a->name}: {$a->error}';
+$string['apply_run'] = 'Gravar configurações: {$a}';
+$string['apply_savedthenfailed'] = 'O valor foi gravado, mas em seguida houve um erro: {$a}';
+$string['apply_unreadheading'] = 'Linhas dos arquivos iniciais que não são aplicadas:';
+$string['apply_unreadhelp'] = 'Uma linha fica de fora quando não é um valor simples, ou quando nomeia uma configuração que não pode ser exportada: um segredo, um caminho, um tema, uma configuração de inicialização ou uma configuração deste plugin.';
+$string['apply_unreadline'] = '{$a->file}, linha {$a->line}: {$a->name}';
+$string['apply_unreadstatement'] = '{$a->file}, linha {$a->line}';
+$string['apply_value_empty'] = '(vazio)';
+$string['apply_value_hidden'] = 'Não exibido (parece um segredo)';
+$string['apply_value_none'] = 'Não definido';
+$string['applyinitial'] = 'Aplicar configurações iniciais';
+$string['applyinitial_intro'] = 'O core lê os arquivos iniciais só para configurações sem valor, como na instalação. Aqui você os aplica a este site, a partir dos arquivos do ambiente deste nó. Confira a tabela e grave.';
+$string['applyrefused'] = 'As configurações iniciais não foram aplicadas. {$a}';
+$string['applyrefused_changed'] = 'As configurações iniciais não foram aplicadas: já não são as que a pré-visualização mostrou. Confira a tabela novamente.';
+$string['applyrefused_mode'] = 'Escolha o que aplicar: só as configurações ausentes ou redefinir.';
+$string['applyrefused_unreadfile'] = 'Não foi possível ler {$a}, então nada pode ser aplicado.';
+$string['applyrefused_unreadstatement'] = '{$a->file}, linha {$a->line}, tem uma instrução que não dá para acompanhar sem executá-la, e ela pode alterar qualquer configuração.';
 $string['checkconfigascode_check'] = 'Verificação da política de Configuração como código';
 $string['checkconfigascode_currenthash'] = 'Hash atual da política';
 $string['checkconfigascode_environment'] = 'Ambiente';
@@ -57,6 +105,19 @@ Opções:
 Exemplo:
 sudo -u www-data ENV=prod /usr/bin/php admin/tool/configascode/cli/acceptenvironment.php --run';
 $string['cli_acceptenvironment_state'] = 'Este nó aplica a política \'{$a->current}\'. O banco de dados foi sincronizado pela última vez a partir de \'{$a->stored}\'.';
+$string['cli_applyinitial_dryrun'] = 'Nada foi gravado. Execute novamente com --run para aplicar.';
+$string['cli_applyinitial_help'] = 'Aplica as configurações iniciais do ambiente deste nó ao site instalado.
+
+Sem --run, mostra o que aconteceria e não grava nada.
+
+Opções:
+--mode=missing  Grava só as configurações sem valor (padrão).
+--mode=reset    Grava todas as configurações que os arquivos iniciais declaram.
+--run           Aplica.
+-h, --help      Mostra esta ajuda.
+
+Exemplo:
+$ sudo -u www-data env ENV=prod php admin/tool/configascode/cli/applyinitial.php --mode=reset';
 $string['cli_convertpresets_heading'] = 'Converter uma predefinição de administração do site em um arquivo de política da Configuração como código';
 $string['emptypresetfile'] = 'O arquivo XML da predefinição está vazio: {$a}';
 $string['enforce_plugin_allowlist_task'] = 'Aplicar a lista de plugins permitidos';
@@ -147,6 +208,7 @@ $string['export_loading'] = 'Carregando as configurações…';
 $string['export_lostbothline'] = 'Linha {$a->line}: {$a->name} também está em {$a->file}; os novos arquivos mantêm só uma das duas';
 $string['export_lostrefused'] = 'No arquivo implantado {$a}: os novos arquivos não a terão.';
 $string['export_lostrefusedline'] = 'Linha {$a->line}: {$a->name} (o valor na origem não pode ser exportado)';
+$string['export_lostunsupportedline'] = 'Linha {$a->line}: {$a->name} (o core não aceita esta configuração como valor inicial)';
 $string['export_newtab'] = 'Abre em uma nova aba';
 $string['export_nodeployed'] = 'Nenhum arquivo de política declara nada para {$a} ainda, então toda configuração começa deixada de fora.';
 $string['export_nomatch'] = 'Nenhuma configuração corresponde a estes filtros.';
@@ -187,6 +249,7 @@ $string['export_selectedhidden'] = '({$a} fora da lista agora)';
 $string['export_selecthint'] = 'Selecione linhas para alterá-las juntas';
 $string['export_selectrow'] = 'Selecionar {$a}';
 $string['export_selectsection'] = 'Selecionar as configurações listadas de {$a}';
+$string['export_setting_noinitial'] = 'O core não aceita esta configuração como valor inicial';
 $string['export_showdiffers'] = 'Mostrar quais';
 $string['export_shown'] = '{$a->listed} de {$a->total} configurações listadas';
 $string['export_showselected'] = 'Mostrar as selecionadas';

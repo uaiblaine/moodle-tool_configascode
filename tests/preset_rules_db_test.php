@@ -273,10 +273,54 @@ final class preset_rules_db_test extends advanced_testcase {
             'another variable' => ['$x'],
             'an assignment to the whole array' => ['1; $defaults = 2'],
             'a bracket that opens no call' => ['(1)'],
+            'a call inside an array' => ["[system('id')]"],
             'a constant' => ['PHP_EOL'],
             'a second require' => ["1; require(__DIR__ . '/x.php')"],
             'a property' => ['$defaults->x'],
             'a backtick' => [chr(96) . 'id' . chr(96)],
         ];
+    }
+
+    /**
+     * The initial renderer writes an array as a short array of literals; the forced renderer takes none, and neither a
+     * nested array nor one holding a secret is written.
+     */
+    public function test_initial_renderer_writes_arrays_and_refuses_what_they_may_not_hold(): void {
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $helper = new presetshelper('unused.xml');
+        $one = fn(mixed $value): array => [['plugin' => 'none', 'name' => 'testsetting', 'value' => $value]];
+
+        foreach (
+            [
+                "['a', 'it\\'s']" => ['a', "it's"],
+                "['email' => 1, 5 => 1]" => ['email' => 1, 5 => 1],
+                "['v' => 2, 'u' => 86400]" => ['v' => 2, 'u' => 86400],
+                '[]' => [],
+            ] as $literal => $value
+        ) {
+            $this->assertStringContainsString(
+                "\$defaults['moodle']['testsetting'] = " . $literal . ';',
+                $helper->render_initial_policy($one($value))
+            );
+        }
+
+        $refused = [
+            'forced' => fn() => $helper->render_forced_policy($one(['a']), []),
+            'nested' => fn() => $helper->render_initial_policy($one([['a']])),
+            'secret' => fn() => $helper->render_initial_policy($one(['https://user:pass@host'])),
+        ];
+        foreach ($refused as $case => $render) {
+            try {
+                $render();
+                $this->fail($case . ' rendered');
+            } catch (\moodle_exception $e) {
+                $this->assertSame('invalidgeneratedpolicy', $e->errorcode, $case);
+                // The renderer's own refusal, not the token check behind it.
+                if ($case !== 'secret') {
+                    $this->assertSame('array', $e->debuginfo, $case);
+                }
+            }
+        }
     }
 }

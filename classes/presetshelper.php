@@ -180,10 +180,11 @@ class presetshelper {
     /** Tokens a generated initial file may carry in any number: no effect, literals, the guard's '||', the require's __DIR__. */
     private const INITIAL_TOKENS = [
         T_WHITESPACE, T_COMMENT, T_DOC_COMMENT, T_CONSTANT_ENCAPSED_STRING, T_LNUMBER, T_DNUMBER, T_DIR, T_BOOLEAN_OR,
+        T_DOUBLE_ARROW,
     ];
 
-    /** The single-character tokens of a generated initial file: sign, concatenation, calls, statements, assignment, subscripts. */
-    private const INITIAL_CHARACTERS = ['-', '.', '(', ')', ';', '=', ']', '['];
+    /** The single-character tokens of a generated initial file: sign, concatenation, calls, statements, assignment, arrays. */
+    private const INITIAL_CHARACTERS = ['-', '.', '(', ')', ';', '=', ']', '[', ','];
 
     /** What a generated initial file must carry exactly once: its docblock, the require of the common file, the guard's die. */
     private const INITIAL_SHAPE = [T_DOC_COMMENT => 1, T_REQUIRE => 1, T_EXIT => 1];
@@ -302,6 +303,9 @@ class presetshelper {
     public function render_forced_policy(array $settings, array $denylist): string {
         $lines = $this->build_policy_header();
         foreach ($settings as $setting) {
+            if (is_array($setting['value'])) {
+                throw new moodle_exception('invalidgeneratedpolicy', 'tool_configascode', '', null, 'array');
+            }
             $this->require_exportable($setting['plugin'], $setting['name'], $setting['value']);
             $lines[] = $this->setting_line($setting['plugin'], $setting['name'], $this->format_literal($setting['value']));
         }
@@ -321,7 +325,8 @@ class presetshelper {
      * 'moodle' would land there too and is refused. Every setting goes through {@see self::classify()} again, as in
      * {@see self::render_forced_policy()}.
      *
-     * @param array $settings List of settings, shaped as render_forced_policy() takes them.
+     * @param array $settings List of settings, shaped as render_forced_policy() takes them, except that a value may also
+     *     be an array in the form of {@see \tool_configascode\local\initial_value}, one level deep.
      * @return string Initial file PHP content.
      * @throws moodle_exception When a setting is refused or the generated text fails the token check.
      */
@@ -552,12 +557,17 @@ class presetshelper {
      *
      * @param string $plugin Plugin name, 'none' for core.
      * @param string $setting Setting name.
-     * @param string|int|float|bool|null $value The value to write.
+     * @param string|int|float|bool|array|null $value The value to write.
      * @return void
      * @throws moodle_exception When the setting is refused.
      */
-    private function require_exportable(string $plugin, string $setting, string|int|float|bool|null $value): void {
+    private function require_exportable(string $plugin, string $setting, string|int|float|bool|array|null $value): void {
+        if (is_array($value) && array_filter($value, fn($item): bool => !is_string($item) && !is_int($item)) !== []) {
+            throw new moodle_exception('invalidgeneratedpolicy', 'tool_configascode', '', null, 'array');
+        }
         $text = match (true) {
+            // An array is judged by its keys and values together, as the reader of a deployed file judges it.
+            is_array($value) => implode(',', array_merge(array_keys($value), array_values($value))),
             $value === true => '1',
             $value === false => '0',
             default => (string)$value,
@@ -570,13 +580,20 @@ class presetshelper {
 
     /**
      * The PHP literal of a value: a preset's string through {@see self::format_value()}, a typed literal of a deployed
-     * file through var_export().
+     * file through var_export(), an initial value's array as a short array of var_export() literals.
      *
-     * @param string|int|float|bool|null $value The value.
+     * @param string|int|float|bool|array|null $value The value.
      * @return string
      * @throws moodle_exception For a float that is not finite, which var_export() writes as a constant.
      */
-    private function format_literal(string|int|float|bool|null $value): string {
+    private function format_literal(string|int|float|bool|array|null $value): string {
+        if (is_array($value)) {
+            $items = [];
+            foreach ($value as $key => $item) {
+                $items[] = (array_is_list($value) ? '' : var_export($key, true) . ' => ') . var_export($item, true);
+            }
+            return '[' . implode(', ', $items) . ']';
+        }
         if (is_float($value) && !is_finite($value)) {
             throw new moodle_exception('invalidgeneratedpolicy', 'tool_configascode', '', null, 'float');
         }
@@ -588,8 +605,9 @@ class presetshelper {
      *
      * The initial file's own allowlist: the text must parse, open PHP once at its start and never leave it, carry one
      * docblock, one require (of the common initial file), one die (the guard's), the identifiers of
-     * INITIAL_IDENTIFIERS, the variable $defaults only as a subscript, an assignment only after a subscript, and a
-     * bracket that opens a call only after defined, die or require.
+     * INITIAL_IDENTIFIERS, the variable $defaults, an assignment only after a subscript, a square bracket only after
+     * $defaults, another subscript or '=' (an array value), and a bracket that opens a call only after defined, die or
+     * require.
      *
      * @param string $source Generated initial file source.
      * @return void
@@ -642,7 +660,7 @@ class presetshelper {
         if (is_string($id)) {
             return in_array($id, self::INITIAL_CHARACTERS, true) && match ($id) {
                 '(' => in_array($previous, ['defined', T_EXIT, T_REQUIRE], true),
-                '[' => in_array($previous, [T_VARIABLE, ']'], true),
+                '[' => in_array($previous, [T_VARIABLE, ']', '='], true),
                 '=' => $previous === ']',
                 default => true,
             };

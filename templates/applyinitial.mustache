@@ -1,0 +1,192 @@
+{{!
+    This file is part of Moodle - http://moodle.org/
+
+    Moodle is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Moodle is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+}}
+{{!
+    @template tool_configascode/applyinitial
+
+    The page that applies the initial settings: the choice of mode, the table of what would happen and the button that
+    does it.
+
+    Context variables required for this template:
+    * url - the page, without its query string
+    * sesskey - the session key
+    * modes - the two modes: value, label, description, checked
+    * mode - the mode of the table
+    * hash - the plan of the table, posted with the confirmation
+    * error - why a posted run was refused, or null
+    * refusal - why nothing can be applied on this node, or null
+    * accepted - whether this node may apply
+    * environment - the line naming the environment, or null
+    * nofiles - the line saying no initial file is deployed, or null
+    * tables - heading, open, rows (name, label, current, initial, fullinitial, action, badge, notes)
+    * hasunread, unread - lines of the files that are not applied
+    * canapply, applylabel, nothing - the button, or the line saying there is nothing to write
+    * result - null, or summary, pending, hasrejected, rejected
+
+    Example context (json):
+    {
+        "url": "https://example.com/admin/tool/configascode/applyinitial.php",
+        "sesskey": "abc123",
+        "modes": [
+            {"value": "missing", "label": "Missing settings only", "description": "Saved values stay.", "checked": true},
+            {"value": "reset", "label": "Reset", "description": "Replaces saved values.", "checked": false}
+        ],
+        "mode": "missing",
+        "hash": "0f1e2d",
+        "error": null,
+        "refusal": null,
+        "accepted": true,
+        "environment": "Environment: prod",
+        "nofiles": null,
+        "tables": [
+            {
+                "heading": "Will be written (1)",
+                "open": true,
+                "rows": [
+                    {
+                        "name": "moodle/forcelogin",
+                        "label": "Force users to log in",
+                        "current": "Not set",
+                        "initial": "1",
+                        "fullinitial": null,
+                        "action": "Add",
+                        "badge": "bg-success text-white",
+                        "notes": [{"text": "Review: moodle/forcelogin controls access."}]
+                    }
+                ]
+            }
+        ],
+        "hasunread": true,
+        "unread": ["prod.initial.php, line 9: moodle/smtppass"],
+        "canapply": true,
+        "applylabel": "Write settings: 1",
+        "nothing": false,
+        "result": {
+            "summary": "Settings written: 2",
+            "pending": "Settings that can be written only now: 1. Check the table and write again.",
+            "hasrejected": true,
+            "rejected": [{"text": "moodle/gradepointdefault: This value is not valid"}]
+        }
+    }
+}}
+<div class="tool_configascode-applyinitial">
+    <p>{{#str}}applyinitial_intro, tool_configascode{{/str}}</p>
+
+    {{#error}}
+        <div class="alert alert-danger" role="alert">{{error}}</div>
+    {{/error}}
+    {{#result}}
+        <div class="alert alert-success" role="status">
+            {{summary}}
+            {{#pending}}<div>{{pending}}</div>{{/pending}}
+        </div>
+        {{#hasrejected}}
+            <div class="alert alert-warning" role="alert">
+                <p>{{#str}}apply_rejected, tool_configascode{{/str}}</p>
+                <ul class="mb-0">
+                    {{#rejected}}<li>{{text}}</li>{{/rejected}}
+                </ul>
+            </div>
+        {{/hasrejected}}
+    {{/result}}
+    {{#refusal}}
+        <div class="alert alert-warning" role="alert">
+            <p>{{#str}}apply_refusalintro, tool_configascode{{/str}}</p>
+            <p class="mb-0">{{refusal}}</p>
+        </div>
+    {{/refusal}}
+
+    {{#accepted}}
+        <form method="get" action="{{url}}" class="mb-4">
+            <fieldset>
+                <legend class="h5">{{#str}}apply_mode, tool_configascode{{/str}}</legend>
+                {{#modes}}
+                    <div class="form-check mb-2">
+                        <input class="form-check-input" type="radio" name="mode" value="{{value}}"
+                            id="tool_configascode-mode-{{value}}" {{#checked}}checked{{/checked}}>
+                        <label class="form-check-label" for="tool_configascode-mode-{{value}}">{{label}}</label>
+                        <div class="text-muted small">{{description}}</div>
+                    </div>
+                {{/modes}}
+            </fieldset>
+            <button type="submit" class="btn btn-secondary">{{#str}}apply_preview, tool_configascode{{/str}}</button>
+        </form>
+
+        {{#environment}}<p>{{environment}}</p>{{/environment}}
+        {{#nofiles}}<div class="alert alert-info" role="status">{{nofiles}}</div>{{/nofiles}}
+
+        {{#tables}}
+            <details class="mb-3" {{#open}}open{{/open}}>
+                <summary class="h5">{{heading}}</summary>
+                <div class="table-responsive">
+                    <table class="table table-sm table-striped">
+                        <thead>
+                            <tr>
+                                <th scope="col">{{#str}}apply_col_setting, tool_configascode{{/str}}</th>
+                                <th scope="col">{{#str}}apply_col_current, tool_configascode{{/str}}</th>
+                                <th scope="col">{{#str}}apply_col_initial, tool_configascode{{/str}}</th>
+                                <th scope="col">{{#str}}apply_col_result, tool_configascode{{/str}}</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {{#rows}}
+                                <tr>
+                                    <th scope="row" class="fw-normal">
+                                        {{#label}}<div>{{label}}</div>{{/label}}
+                                        <div class="text-muted small text-break">{{name}}</div>
+                                        {{#notes}}<div class="small">{{text}}</div>{{/notes}}
+                                    </th>
+                                    <td class="text-break">{{current}}</td>
+                                    <td class="text-break">
+                                        {{initial}}
+                                        {{#fullinitial}}
+                                            <details>
+                                                <summary class="small">{{#str}}apply_fullvalue, tool_configascode{{/str}}</summary>
+                                                <pre class="small text-wrap text-break">{{fullinitial}}</pre>
+                                            </details>
+                                        {{/fullinitial}}
+                                    </td>
+                                    <td><span class="badge {{badge}}">{{action}}</span></td>
+                                </tr>
+                            {{/rows}}
+                        </tbody>
+                    </table>
+                </div>
+            </details>
+        {{/tables}}
+
+        {{#hasunread}}
+            <div class="alert alert-warning" role="note">
+                <p>{{#str}}apply_unreadheading, tool_configascode{{/str}}</p>
+                <ul>
+                    {{#unread}}<li>{{.}}</li>{{/unread}}
+                </ul>
+                <p class="mb-0 small">{{#str}}apply_unreadhelp, tool_configascode{{/str}}</p>
+            </div>
+        {{/hasunread}}
+
+        {{#nothing}}<p>{{#str}}apply_nothing, tool_configascode{{/str}}</p>{{/nothing}}
+        {{#canapply}}
+            <form method="post" action="{{url}}">
+                <input type="hidden" name="sesskey" value="{{sesskey}}">
+                <input type="hidden" name="mode" value="{{mode}}">
+                <input type="hidden" name="hash" value="{{hash}}">
+                <input type="hidden" name="apply" value="1">
+                <button type="submit" class="btn btn-primary">{{applylabel}}</button>
+            </form>
+        {{/canapply}}
+    {{/accepted}}
+</div>

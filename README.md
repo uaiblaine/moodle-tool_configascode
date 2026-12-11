@@ -268,6 +268,12 @@ shows as "Default" in the administration, where the setting stays editable. It i
 - `policy/<environment>.initial.php` and `policy/common.initial.php` hold lines in core's format,
   `$defaults['moodle']['forcelogin'] = 1;` for a core setting and `$defaults['mod_lesson']['maxanswers'] = 3;`
   for a plugin's. The export page writes them; the stubs shipped with the plugin declare nothing.
+- A value takes the form the setting's own page saves, which for some settings is an array, not the text the
+  database holds: `['realname', 'username']` for a multiple select, `['email' => 1]` for multiple checkboxes,
+  `['v' => 2, 'u' => 86400]` for a duration or a file size (a number and a unit in seconds or bytes), `[0, 6]`
+  for the weekend. Core ignores one of these written as text. A time of day (hour and minutes), a grade
+  aggregation, the emoticons and a list of users with a capability (other than an empty one) cannot be initial
+  values: force them, or set them by hand.
 - The environment resolves as for the forced policy (`ENV`, the same normalisation), and
   `default.initial.php` is the fallback only when the forced layer falls back to `default.php`: the
   environment has neither `<environment>.initial.php` nor `<environment>.php`. An environment with a forced
@@ -286,13 +292,45 @@ if (file_exists($CFG->dirroot . '/admin/tool/configascode/applydefaults.php')) {
   `admin/cli/install.php` the plugin is not installed yet but its files are there: run the installer with
   `ENV` set to have a new site born with the initial values.
 
-What the initial layer does not do yet:
+#### Applying the initial settings to an installed site
+Core reads these defaults only for a setting that has no value, so on a site already installed they change
+nothing by themselves. **Site administration > Plugins > Admin tools > Configuration as Code > Apply initial
+settings** applies them: choose a mode, press **Show what will happen**, check the table (current value,
+initial value, what happens to each setting) and write. The command line does the same, as a dry run unless
+`--run` is given:
 
-- It never changes a setting that already has a value: there is no command or page yet that applies the
-  initial values to an existing site, or resets a site to them (planned).
+```bash
+sudo -u www-data env ENV=prod php admin/tool/configascode/cli/applyinitial.php --mode=missing --run
+```
+
+- **Missing settings only** (`--mode=missing`, the default) writes the declared settings that have no value.
+  **Reset** (`--mode=reset`) writes every declared setting, replacing what was saved since.
+- The values are those of `common.initial.php` and the environment's initial file on the node that runs it,
+  read as text without running them. A line that is not a plain value, or that names a setting the export
+  refuses (a secret, a path, a theme, a bootstrap key, this plugin), is listed and not applied, and so is the
+  common file's value of a setting such a line names.
+- A run writes only what its preview showed. Saving a setting can list others (enabling analytics adds its
+  settings): the result says so, and the next preview judges them. A statement of an initial file that can change more than the
+  one setting it assigns (an `if`, a loop, a whole component assigned at once, two assignments in one, an
+  include) may change any of them, so nothing is applied while it is there. A value too long for its column
+  can be opened whole before writing.
+- It follows the policy synchronisation's rules, so it needs `applypolicy.php` in `config.php` and the node's
+  environment accepted (`cli/acceptenvironment.php`), and it holds the same lock. It needs
+  `moodle/site:config`.
+- Each value is saved by the setting itself, as its settings page saves it: validated, written to the
+  configuration log with the user (the main administrator on the command line), followed by the setting's own
+  callback. Settings that `config.php` or the forced policy holds, settings this site does not list, and values
+  a setting would drop or store only in part are shown and left alone. Advanced and locked flags are not
+  touched on settings that already have a value. As on its settings page, saving a setting may change related
+  ones, in either mode (enabling the mobile web service also enables web services).
+- The page refuses to write when what it would do is no longer what it showed.
+
+What the initial layer does not do:
+
+- A plugin's enabled state has no initial form (only the forced denylist), and the initial Dashboard is not
+  covered.
 - `cli/convertpresets.php` writes forced policies only; initial files come from the export page.
-- The status check does not report the initial files, and a plugin's enabled state has no initial form
-  (only the forced denylist).
+- The status check does not report the initial files.
 - A setting both forced and initial takes the forced value.
 - Nothing is loaded on a PHPUnit or Behat site.
 

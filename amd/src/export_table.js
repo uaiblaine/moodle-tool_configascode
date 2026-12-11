@@ -81,6 +81,7 @@ const STRING_KEYS = [
     'export_selecthint',
     'export_selectrow',
     'export_selectsection',
+    'export_setting_noinitial',
     'export_shown',
     'export_skipped',
     'export_totals',
@@ -441,7 +442,8 @@ function rowContext(r) {
             btnclass: BUTTONS[kind],
             checked: markOf(r) === kind,
             disabled: !r.kinds.includes(kind),
-            title: plugin && kind === 'initial' ? str('export_plugin_noinitial') : '',
+            title: kind === 'initial' && r.kinds.length && !r.kinds.includes(kind)
+                ? str(plugin ? 'export_plugin_noinitial' : 'export_setting_noinitial') : '',
         })),
     };
 }
