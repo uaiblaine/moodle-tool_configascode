@@ -26,8 +26,18 @@
 defined('MOODLE_INTERNAL') || die();
 
 if ($hassiteconfig) {
-    $settings = new admin_settingpage('tool_configascode', get_string('pluginname', 'tool_configascode'));
-    $ADMIN->add('tools', $settings);
+    $ADMIN->add('tools', new admin_category('tool_configascode_category', get_string('pluginname', 'tool_configascode')));
+
+    // The section name stays 'tool_configascode', so links to the settings page keep working.
+    $settings = new admin_settingpage('tool_configascode', get_string('settings'));
+    $ADMIN->add('tool_configascode_category', $settings);
+
+    $ADMIN->add('tool_configascode_category', new admin_externalpage(
+        'tool_configascode_export',
+        get_string('export_heading', 'tool_configascode'),
+        new moodle_url('/admin/tool/configascode/export.php'),
+        'moodle/site:config'
+    ));
 
     $settings->add(new admin_setting_configcheckbox(
         'tool_configascode/sync_policy_task_enabled',

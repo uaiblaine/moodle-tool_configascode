@@ -254,6 +254,31 @@ final class preset_converter_test extends basic_testcase {
     }
 
     /**
+     * A preset that declares a document type is refused before anything is written; the same preset without it converts.
+     *
+     * @return void
+     */
+    public function test_convert_refuses_document_type(): void {
+        $body = '<PRESET><ADMIN_SETTINGS><none><SETTINGS><allowemojipicker>1</allowemojipicker></SETTINGS></none>'
+            . '</ADMIN_SETTINGS></PRESET>';
+        $refused = $this->create_temp_file('doctype.xml', '<?xml version="1.0"?>' . "\n"
+            . '<!DOCTYPE PRESET [<!ENTITY a "1">]>' . "\n" . $body);
+        $target = "$this->tempdir/refused.php";
+
+        $result = (new preset_converter($refused, 'PROD', $target))->convert();
+
+        $this->assertFalse($result['success']);
+        $this->assertStringContainsString('The preset XML file is invalid', $result['message']);
+        $this->assertFileDoesNotExist($target);
+
+        $accepted = $this->create_temp_file('plain.xml', '<?xml version="1.0"?>' . "\n" . $body);
+        $result = (new preset_converter($accepted, 'PROD', $target))->convert();
+
+        $this->assertTrue($result['success']);
+        $this->assertStringContainsString('allowemojipicker', file_get_contents($target));
+    }
+
+    /**
      * Test convert with valid preset file.
      *
      * @return void

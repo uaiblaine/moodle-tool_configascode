@@ -15,7 +15,8 @@ What an administrator needs to know before installing it:
 
 - **Tables:** none. The plugin keeps no data of its own.
 - **Capabilities:** none. The settings page (Site administration > Plugins > Admin tools >
-  Configuration as Code) needs `moodle/site:config`, like every admin setting.
+  Configuration as Code > Settings) and the export page beside it need `moodle/site:config`, like
+  every admin setting.
 - **Settings:** four, in the plugin's settings page; each can also be forced from a policy file:
   - `tool_configascode/sync_policy_task_enabled`: when off, the scheduled policy synchronisation
     skips its work and says so in the task log. On by default.
@@ -32,6 +33,10 @@ What an administrator needs to know before installing it:
   requires `lib/setup.php` (see [Enable the policy loader](#enable-the-policy-loader)); without it the
   plugin loads no policy and the status check says so. The include reads
   `public/admin/tool/configascode/applypolicy.php`.
+- **Export page:** Site administration > Plugins > Admin tools > Configuration as Code > Export a
+  policy from a preset turns a preset of Site admin presets, or an uploaded preset XML file, into a
+  policy file, shown on the page or downloaded (see [Exporting a policy from the
+  administration](#exporting-a-policy-from-the-administration)); it writes nothing on the server.
 - **Command-line scripts:** `cli/convertpresets.php` turns a site admin preset into a policy file;
   `cli/acceptenvironment.php --run` makes the environment of the node it runs on the one the policy
   synchronisation follows (see [Several web nodes and environments](#several-web-nodes-and-environments)).
@@ -179,6 +184,20 @@ Unlike the built-in environment names, custom policy files do not get prefix mat
 So if `ENV` is set to `QA`, Moodle will load `policy/qa.php`. If `ENV` is set to `QA01` or `qa-test`, it will not match `qa.php` unless you create a matching file such as `qa01.php`.
 
 For built-in names, a single dot is allowed only after the complete prefix and only when followed by a non-empty safe suffix: `DEV.local` and `PROD.container1` both resolve to their built-in policies. Dots are not allowed in custom environment names, and multiple dots or unsafe suffix characters cause the `default.php` policy to be used.
+
+### Exporting a policy from the administration
+Site administration > Plugins > Admin tools > Configuration as Code > Export a policy from a preset does
+the conversion below in the browser. Choose a preset stored in [Site Admin
+Presets](https://docs.moodle.org/503/en/Site_admin_presets) (to export this site's current settings,
+create a preset there first) or upload a preset XML file, name the environment, then:
+
+- **Preview** shows the policy file and what the conversion left out or asks you to review;
+- **Download** sends the file, named `<environment>.php`.
+
+The page never writes the file: policy files are code included on every request, so put the download in
+`policy/` through the deployment that delivers the plugin to every web node. The environment name follows
+the rules of `--env` below (`common` and names that would fall back to `default` are refused), and the
+same safety rules decide what the file holds.
 
 ### Converting a site preset file
 You can use the command line utility `cli/convertpresets.php` to convert [Site Admin Presets](https://docs.moodle.org/503/en/Site_admin_presets) files into a policy file.

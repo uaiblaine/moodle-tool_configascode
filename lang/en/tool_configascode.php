@@ -63,6 +63,40 @@ $string['emptypresetfile'] = 'The preset XML file is empty: {$a}';
 $string['enforce_plugin_allowlist_task'] = 'Enforce plugin allowlist';
 $string['enforce_plugin_allowlist_task_enabled'] = 'Enable plugin allowlist enforcement task';
 $string['enforce_plugin_allowlist_task_enabled_desc'] = 'When disabled, the scheduled task will skip plugin allowlist and denylist enforcement.';
+$string['export_deploy'] = 'Save this file as policy/{$a} in the plugin directory of every web node, through the deployment that delivers the code. This page writes nothing on the server.';
+$string['export_download'] = 'Download';
+$string['export_environment'] = 'Environment';
+$string['export_environment_help'] = 'The environment the policy is for; it names the file, policy/<environment>.php.
+
+* A name that starts with prod, stage, dev, local or default is saved under that name: "production" gives prod.php.
+* Any other name of letters, digits, \'_\' and \'-\' is kept, lower-cased: "QA" gives qa.php, loaded by the nodes whose ENV is exactly that name.
+* "common" is refused: every policy includes it.
+
+**Example**: prod, to download prod.php for the production nodes.';
+$string['export_failed'] = 'The preset could not be prepared for the conversion. Nothing was exported.';
+$string['export_heading'] = 'Export a policy from a preset';
+$string['export_intro'] = 'Converts a site admin preset into a Configuration as Code policy file, as cli/convertpresets.php does, and shows it or downloads it. Settings that name a file or program on the server, secrets and this plugin\'s own settings are left out of the file.';
+$string['export_invalidenvironment'] = 'Enter an environment name of letters, digits, \'_\' and \'-\', such as prod, stage or qa, or "default". "common" is shared by every environment and cannot be exported.';
+$string['export_messages'] = 'The conversion left out the following settings, or kept them and asks you to review them:';
+$string['export_nopreset'] = 'Choose one of the presets of this site.';
+$string['export_preset'] = 'Preset';
+$string['export_presetfile'] = 'Preset file';
+$string['export_preview'] = 'Preview';
+$string['export_previewheading'] = 'Policy file {$a}';
+$string['export_source'] = 'Source';
+$string['export_source_help'] = 'Where the preset to convert comes from.
+
+* **A preset of this site**: one of the presets listed on the "Site admin presets" page, including those created there from the current settings.
+* **An uploaded preset file**: an XML file exported from "Site admin presets" on this site or another one.
+
+When to use each one:
+
+* To turn this site\'s current settings into a policy, create a preset on the "Site admin presets" page, then choose **A preset of this site**.
+* To bring the settings of another site, export its preset there and choose **An uploaded preset file**.
+
+**Example**: the preset "Starter", exported as stage.php for a staging environment.';
+$string['export_source_preset'] = 'A preset of this site';
+$string['export_source_upload'] = 'An uploaded preset file';
 $string['invalidgeneratedpolicy'] = 'The generated policy file failed the safety check, so it was not written.';
 $string['invalidpresetxml'] = 'The preset XML file is invalid: {$a}';
 $string['pluginallowlist'] = 'Plugin allowlist';
