@@ -85,10 +85,9 @@ forced value with extra steps.
 
 - `cli/applyinitial.php` and an admin page "Apply initial settings" with the same preview-then-act
   flow as the export page: a table of setting, current value, initial value and what will happen.
-- Modes, chosen per run:
+- Two modes, chosen per run, each for the whole file (owner, 2026-12-10: no mode that compares with
+  core's own default, and no reset of a single setting):
   - **Missing only** (default): write the settings that have no row. What core does at install.
-  - **Unchanged only**: also write the settings whose current value still equals core's own default
-    (`$setting->defaultsetting`, read past the custom defaults), so only values nobody chose move.
   - **Reset**: write every setting the initial files declare, whatever its current value. This is the
     "reset to policy" of the question, limited to what the files declare; a full factory reset is
     core's `admin_apply_default_settings(null, true)` and is not offered by the plugin (it would also
@@ -119,17 +118,18 @@ preset of a configured site then becomes the birth configuration of the next one
 | Step | Contents | Tier |
 |---|---|---|
 | I1 | `applydefaults.php`, `policy/*.initial.php` stubs, helper for the path, status check rows, README | 2 (no SQL, no install.xml), tests through `admin_setting::get_defaultsetting()` and `admin_apply_default_settings()` on a tree built with the include |
-| I2 | command and page, three modes, lock, `config_log`, refusals | 3 (writes configuration, capabilities), `secure-by-design` first |
+| I2 | command and page, two modes, lock, `config_log`, refusals | 3 (writes configuration, capabilities), `secure-by-design` first |
 | I3 | converter output mode, page choice | 2 |
 
 No table is needed: the stored values are core's rows, and the record of each application is
 `config_log`.
 
-## Decisions for the owner
+## Decisions
 
-1. Is "Unchanged only" (compare with core's own default) worth having beside "Missing only" and
-   "Reset"? It is the mode that spares administrators' choices on an existing site.
-2. Should "Reset" also exist for a single setting (a button beside each row of the preview), or only
-   for the whole file?
-3. Should the allowlist and denylist get an initial counterpart (plugins enabled at birth, editable
-   afterwards), or stay forced only?
+1. Decided (owner, 2026-12-10): no "unchanged only" mode, comparing with core's own default.
+2. Decided (owner, 2026-12-10): no reset of a single setting; a reset covers the whole file.
+3. Open: should the allowlist and denylist get an initial counterpart (plugins enabled or disabled at
+   birth, or by the apply command, and editable afterwards, with no hourly enforcement), or stay
+   forced only? Core keeps most plugins' enabled state outside the settings (`modules.visible`,
+   `filter_active`, ...), so `local/defaults.php` cannot carry it: it would be the apply command of I2
+   calling the same `plugininfo` enable and disable code the hourly task calls, once.
