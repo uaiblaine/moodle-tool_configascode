@@ -18,6 +18,7 @@ namespace tool_configascode;
 
 use moodle_exception;
 use SimpleXMLElement;
+use tool_configascode\local\companion_settings;
 
 /**
  * Helper to convert a Moodle admin preset XML file into a configascode policy PHP file.
@@ -53,8 +54,8 @@ class presetshelper {
     /** @var ?array Admin setting classes by 'plugin/name', read once from the admin tree. */
     protected ?array $settingclasses = null;
 
-    /** @var array<string, string> The minutes setting of each time of day, by the hour's 'plugin/name', read with the classes. */
-    private array $minutenames = [];
+    /** @var array<string, string[]> What is stored beside each setting, by its 'plugin/name', read with the classes. */
+    private array $companionnames = [];
 
     /** Refusal: the plugin name is not one config_plugins can hold. */
     public const REFUSAL_PLUGIN_NAME = 'pluginname';
@@ -384,9 +385,10 @@ class presetshelper {
      *
      * Names are lower-cased and '__' in a plugin name becomes '/', as {@see \core_adminpresets\manager::import_preset()}
      * reads them; values are trimmed. A section refused as a whole (an invalid plugin name, this plugin, a theme other
-     * than Boost) is one entry whose 'name' is null, without its settings. A time of day (admin_setting_configtime)
-     * also yields an entry for its minutes, which a preset holds in an attribute of the hour's element; the admin tree
-     * names that attribute, so without the tree there is none.
+     * than Boost) is one entry whose 'name' is null, without its settings. A setting with something stored beside it
+     * ({@see companion_settings}: the minutes of a time of day, a locked or advanced flag) also yields an entry for each
+     * one the preset holds, in an attribute of the setting's element; the admin tree names those attributes, so without
+     * the tree there are none.
      *
      * @return array List of entries, each with 'plugin' (string), 'name' (?string), 'value' (string), 'refusal' (?string,
      *     one of the REFUSAL_ constants) and 'review' (string[], REVIEW_ constants), in the preset's order.
@@ -868,9 +870,7 @@ class presetshelper {
                     // Lower-cased as the converter lower-cases the preset's names, so a mixed-case name still finds its class.
                     $key = strtolower($plugin . '/' . $setting->name);
                     $this->settingclasses[$key] = get_class($setting);
-                    if ($setting instanceof \admin_setting_configtime) {
-                        $this->minutenames[$key] = strtolower($setting->name2);
-                    }
+                    $this->companionnames[$key] = array_map('strtolower', array_keys(companion_settings::of($setting)));
                 }
             }
         }
@@ -1031,10 +1031,11 @@ class presetshelper {
             foreach ($settings[0]->children() as $settingname => $settingvalue) {
                 $setting = strtolower((string) $settingname);
                 $entries[] = $this->classified_entry($plugin, $setting, trim((string) $settingvalue));
-                // The minutes of a time of day, unless the section holds them in an element of their own.
-                $minutes = $this->get_minutes_name($plugin, $setting);
-                if ($minutes !== null && !isset($named[$minutes]) && isset($settingvalue[$minutes])) {
-                    $entries[] = $this->classified_entry($plugin, $minutes, trim((string) $settingvalue[$minutes]));
+                // What is stored beside the setting, unless the section holds it in an element of its own.
+                foreach ($this->get_companion_names($plugin, $setting) as $companion) {
+                    if (!isset($named[$companion]) && isset($settingvalue[$companion])) {
+                        $entries[] = $this->classified_entry($plugin, $companion, trim((string) $settingvalue[$companion]));
+                    }
                 }
             }
         }
@@ -1054,16 +1055,16 @@ class presetshelper {
     }
 
     /**
-     * The name of the minutes setting of a time of day, when the admin tree types the setting as one.
+     * The names of what the admin tree stores beside a setting ({@see companion_settings}).
      *
      * @param string $plugin Plugin name, 'none' for core.
-     * @param string $setting The setting that holds the hour.
-     * @return ?string
+     * @param string $setting Setting name.
+     * @return string[]
      */
-    private function get_minutes_name(string $plugin, string $setting): ?string {
+    private function get_companion_names(string $plugin, string $setting): array {
         // The names are read with the classes.
         $this->get_admin_setting_classes();
-        return $this->minutenames[$plugin . '/' . $setting] ?? null;
+        return $this->companionnames[$plugin . '/' . $setting] ?? [];
     }
 
     /**

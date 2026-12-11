@@ -3,6 +3,17 @@
 All notable changes to this fork are documented in this file. Upstream's changes are in
 [martinholden/moodle-tool_configascode](https://github.com/martinholden/moodle-tool_configascode).
 
+## [2026121102] - 2026-12-11 (fork 1.0.1+uai.8)
+
+### Fixed
+
+- A setting keeps the marks beside it. The converter and the export page wrote the value only, so a forced policy
+  of `backup/backup_general_users` forced the value and left the site's `backup_general_users_locked`: whoever
+  makes a backup could still change what the policy meant to lock. The same held for **Advanced**, **Required**,
+  **Enabled** and the **Force** mark of the grade aggregation settings. **Convert or export again any policy that
+  holds a setting with such a mark.** The export table lists each mark as a row of its own, forced or left out,
+  and the export of the current site settings also reads the marks Moodle's presets do not carry.
+
 ## [2026121101] - 2026-12-11 (fork 1.0.1+uai.7)
 
 ### Fixed

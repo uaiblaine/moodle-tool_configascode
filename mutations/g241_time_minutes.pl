@@ -1,2 +1,2 @@
-# Leave the minutes of a time of day out.
-s~if \(\$minutes !== null && !isset\(\$named\[\$minutes\]\) && ~if (false && ~s;
+# Leave what is stored beside a setting out of the conversion.
+s~if \(!isset\(\$named\[\$companion\]\) && ~if (false && ~s;

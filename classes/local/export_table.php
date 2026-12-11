@@ -545,6 +545,7 @@ final class export_table {
             'insource' => $entry !== null,
             'value' => $classified['value'],
             'default' => $tree['default'] ?? null,
+            'flag' => !empty($tree['flag']),
             'refusal' => $classified['refusal'],
             'review' => $classified['review'],
             'deployed' => $deployed,
@@ -603,8 +604,9 @@ final class export_table {
             'insource' => $row['insource'],
             'value' => ($refused || $row['value'] === null) ? null : self::value_view($row['value']),
             'default' => ($refused || $row['default'] === null) ? null : self::value_view($row['default']),
-            'changed' => $row['insource'] && $row['type'] === 'setting'
-                && ($row['default'] === null || $row['value'] !== $row['default']),
+            'changed' => $row['insource'] && $row['type'] === 'setting' && ($row['default'] === null
+                // The table holds an unticked flag as '' or '0'.
+                || ($row['flag'] ? (int)$row['value'] !== (int)$row['default'] : $row['value'] !== $row['default'])),
             'refusal' => $row['refusal'],
             'review' => $row['review'],
             'deployed' => $deployed,
@@ -732,8 +734,8 @@ final class export_table {
      * anyone else no page is listed and every row falls in the "not in the tree" section.
      *
      * @return array An array with 'sections' (by id 'page:<name>': 'type', 'path', 'page') and 'settings' (by
-     *     'plugin/name', lower-cased: 'label', 'page', 'section', 'default', and 'forcedonly' for the minutes of a time
-     *     of day), both in the tree's order.
+     *     'plugin/name', lower-cased: 'label', 'page', 'section', 'default', and 'forcedonly' and 'flag' for what is
+     *     stored beside a setting, see {@see companion_settings}), both in the tree's order.
      */
     private function admin_tree(): array {
         global $CFG;
@@ -782,15 +784,15 @@ final class export_table {
                     'section' => $section,
                     'default' => self::core_default($setting),
                 ];
-                if ($setting instanceof \admin_setting_configtime) {
-                    // The minutes are a setting of their own, never an initial one: core reads a custom default of a
-                    // time of day only under the hour's name. No default, as the hour has none.
-                    $tree['settings'][strtolower($plugin . '/' . $setting->name2)] ??= [
-                        'label' => (string)$setting->visiblename,
+                // A row of their own beside the setting, never an initial one. Minutes have no default, as the hour has none.
+                foreach (companion_settings::of($setting) as $name => $companion) {
+                    $tree['settings'][strtolower($plugin . '/' . $name)] ??= [
+                        'label' => $setting->visiblename . ($companion['flag'] ? ' (' . $companion['label'] . ')' : ''),
                         'page' => $child->name,
                         'section' => $section,
-                        'default' => null,
+                        'default' => $companion['default'],
                         'forcedonly' => true,
+                        'flag' => $companion['flag'],
                     ];
                 }
             }
