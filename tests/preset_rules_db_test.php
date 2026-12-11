@@ -350,4 +350,45 @@ final class preset_rules_db_test extends advanced_testcase {
         $this->assertStringContainsString($hour, $without);
         $this->assertStringNotContainsString($minute, $without);
     }
+
+    /**
+     * The flags of a setting (locked, advanced, the grade aggregation's own) are settings of their own, which a preset
+     * holds in attributes of the setting's element named after them. Each is written; a flag with an element of its own
+     * is written once, no other attribute adds a line, and without the admin tree there is none.
+     */
+    public function test_a_setting_keeps_its_flags(): void {
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $xml = '<NONE><SETTINGS><GRADE_AGGREGATION grade_aggregation_flag="1">13</GRADE_AGGREGATION></SETTINGS></NONE>'
+            . '<BACKUP><SETTINGS><BACKUP_GENERAL_USERS backup_general_users_locked="1" other="1">0</BACKUP_GENERAL_USERS>'
+            . '<BACKUP_GENERAL_ANONYMIZE backup_general_anonymize_adv="1">0</BACKUP_GENERAL_ANONYMIZE></SETTINGS></BACKUP>'
+            . '<MOD_LESSON><SETTINGS><PROGRESSBAR progressbar_adv="1">1</PROGRESSBAR></SETTINGS></MOD_LESSON>';
+        $policy = static fn(string $settings): string => (new presetshelper(self::preset($settings)))->get_policy_content();
+        $locked = "\$CFG->forced_plugin_settings['backup']['backup_general_users_locked'] = ";
+
+        $content = $policy($xml);
+        $this->assertStringContainsString('$CFG->grade_aggregation_flag = 1;', $content);
+        $this->assertStringContainsString($locked . '1;', $content);
+        $this->assertStringContainsString("['mod_lesson']['progressbar_adv'] = 1;", $content);
+        // A checkbox with a lock has no advanced flag, and no other attribute is a setting.
+        $this->assertStringContainsString("['backup']['backup_general_anonymize'] = 0;", $content);
+        $this->assertStringNotContainsString('backup_general_anonymize_adv', $content);
+        $this->assertStringNotContainsString("'other'", $content);
+
+        $own = $policy('<BACKUP><SETTINGS><BACKUP_GENERAL_USERS backup_general_users_locked="1">0</BACKUP_GENERAL_USERS>'
+            . '<BACKUP_GENERAL_USERS_LOCKED>0</BACKUP_GENERAL_USERS_LOCKED></SETTINGS></BACKUP>');
+        $this->assertSame(1, substr_count($own, $locked));
+        $this->assertStringContainsString($locked . '0;', $own);
+
+        // A flag is judged by its own name, like any setting.
+        set_config('sensiblesettings', 'backup_general_users_locked@@backup', 'adminpresets');
+        $sensible = $policy($xml);
+        $this->assertStringContainsString("['backup']['backup_general_users'] = 0;", $sensible);
+        $this->assertStringNotContainsString($locked, $sensible);
+
+        $this->setUser($this->getDataGenerator()->create_user());
+        $without = $policy($xml);
+        $this->assertStringContainsString("['backup']['backup_general_users'] = 0;", $without);
+        $this->assertStringNotContainsString($locked, $without);
+    }
 }

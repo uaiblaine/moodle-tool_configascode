@@ -781,4 +781,72 @@ final class export_table_test extends advanced_testcase {
             $view['lost']['envinitial']
         );
     }
+
+    /**
+     * The flags of a setting are rows of their own beside it, from the current settings of the site, also those core's
+     * preset reader leaves out (a select with a lock, flags a plugin adds to a plain setting): forced or left out, never
+     * initial, since core gives a flag its default from the code and reads no custom one.
+     */
+    public function test_the_flags_of_a_setting_are_forced_rows(): void {
+        global $CFG;
+        require_once($CFG->libdir . '/adminlib.php');
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $flags = [
+            // A checkbox with a lock, a checkbox left unlocked, a select with a lock, a plain select given flags, a
+            // checkbox with an advanced flag and the grade aggregation's own flag.
+            'backup/backup_general_users_locked' => ['backup/backup_general_users', '1'],
+            'backup/backup_general_anonymize_locked' => ['backup/backup_general_anonymize', ''],
+            'restore/restore_general_enrolments_locked' => ['restore/restore_general_enrolments', '1'],
+            'assign/maxattempts_locked' => ['assign/maxattempts', '1'],
+            'mod_lesson/password_adv' => ['mod_lesson/password', '1'],
+            'none/grade_aggregation_flag' => ['none/grade_aggregation', '1'],
+        ];
+        foreach ($flags as $name => [, $value]) {
+            [$plugin, $setting] = explode('/', $name);
+            set_config($setting, $value, ($plugin === 'none') ? null : $plugin);
+        }
+        $table = export_table::from_source(...[...policy_export::site_settings_xml(), 'Production']);
+        $rows = self::rows($table->get_table());
+
+        $choices = [];
+        foreach ($flags as $name => [$parent, $value]) {
+            $row = $rows['s:' . $name] ?? null;
+            $this->assertNotNull($row, $name);
+            $this->assertSame($value, $row['value']['text'], $name);
+            $this->assertSame($rows['s:' . $parent]['page'], $row['page'], $name);
+            $this->assertSame(['forced', 'leaveout'], $row['kinds'], $name);
+            [$error] = self::try_build($table, [['key' => 's:' . $name, 'kind' => 'initial']]);
+            $this->assertSame('export_invalidchoice', $error, $name);
+            $choices[] = ['key' => 's:' . $name, 'kind' => 'forced'];
+        }
+        $content = $table->build($choices)['forced']['content'];
+        $this->assertStringContainsString("['backup']['backup_general_users_locked'] = 1;", $content);
+        $this->assertStringContainsString("['backup']['backup_general_anonymize_locked'] = '';", $content);
+        $this->assertStringContainsString("['restore']['restore_general_enrolments_locked'] = 1;", $content);
+        $this->assertStringContainsString("['assign']['maxattempts_locked'] = 1;", $content);
+        $this->assertStringContainsString("['mod_lesson']['password_adv'] = 1;", $content);
+        $this->assertStringContainsString('$CFG->grade_aggregation_flag = 1;', $content);
+        // Changed means ticked or unticked against core's own default, however the table spells "off".
+        $this->assertTrue($rows['s:backup/backup_general_users_locked']['changed']);
+        $this->assertFalse($rows['s:backup/backup_general_anonymize_locked']['changed']);
+    }
+
+    /**
+     * An initial file's line for a flag is listed as one no row can carry: core would never read it.
+     */
+    public function test_an_initial_line_for_a_flag_is_lost(): void {
+        $table = $this->table(
+            '<BACKUP><SETTINGS><BACKUP_GENERAL_USERS backup_general_users_locked="1">0</BACKUP_GENERAL_USERS></SETTINGS></BACKUP>',
+            ['prod.initial.php' => "<?php\n\$defaults['backup']['backup_general_users_locked'] = 1;\n"]
+        );
+
+        $view = $table->get_table();
+
+        $this->assertSame(['forced', 'leaveout'], self::rows($view)['s:backup/backup_general_users_locked']['kinds']);
+        $this->assertSame(
+            [['line' => 2, 'name' => 'backup/backup_general_users_locked', 'reason' => 'unsupported']],
+            $view['lost']['envinitial']
+        );
+    }
 }

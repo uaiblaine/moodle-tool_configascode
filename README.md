@@ -248,6 +248,13 @@ php public/admin/tool/configascode/cli/convertpresets.php \
 
 A time of day is two settings (`backup/backup_auto_hour` and `backup_auto_minute`): both are converted. On the export page they are two rows, each marked on its own, and neither can be initial.
 
+The marks beside a setting are settings of their own too: **Locked** (`backup/backup_general_users_locked`), **Advanced** (`_adv`), **Required**, **Enabled** and the **Force** mark of the grade aggregation settings (`_flag`). They are converted with their setting. On the export page each is a row marked on its own, and none can be initial, since Moodle takes a mark's default from the code.
+
+- Moodle's presets carry only some marks. The export of the current site settings reads all of them from the database; a stored preset or an uploaded file holds only those it was saved with, which leaves out a list's **Locked** and the marks of the quiz and assignment defaults.
+- The export of the current site settings leaves a setting on Moodle's list of sensitive settings out with its marks. Elsewhere a mark is judged by its own name: it holds no secret, so a password's **Advanced** or **Locked** can be forced though the password cannot.
+- A forced value without its mark forces the value only: force **Locked** too when nobody may change it where the setting is used.
+- The settings page does not show a forced mark as coming from the policy: unticking it there changes nothing.
+
 This copies the preset's supported `$CFG` settings into a policy file and sets the disabled-plugin list through `tool_configascode/plugindenylist`. See [Plugin allowlist and denylist](#plugin-allowlist-and-denylist). Use `--replace` when you intentionally want to replace an existing policy file.
 
 The generated file is PHP that every request includes, and a forced value wins at once, so the converter judges the preset before anything reaches the file. It writes every value with `var_export()` and skips, printing why:

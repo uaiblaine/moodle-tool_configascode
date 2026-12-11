@@ -1,2 +1,2 @@
-# Write the minutes twice when the preset also holds them in an element of their own.
-s~&& !isset\(\$named\[\$minutes\]\) ~~s;
+# Write a companion twice when the preset also holds it in an element of its own.
+s~!isset\(\$named\[\$companion\]\) && ~~s;
