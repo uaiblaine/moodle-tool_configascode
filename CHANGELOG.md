@@ -3,21 +3,22 @@
 All notable changes to this fork are documented in this file. Upstream's changes are in
 [martinholden/moodle-tool_configascode](https://github.com/martinholden/moodle-tool_configascode).
 
-## [2026121000] - 2026-12-10 (fork 1.0.1+uai.4)
+## [2026121001] - 2026-12-10 (fork 1.0.1+uai.4)
 
 ### Added
 
-- Site administration > Plugins > Admin tools > Configuration as Code > Export a policy from a preset:
-  converts a preset stored in Site admin presets, or an uploaded preset XML file, into a policy file for
-  a chosen environment, shown on the page with what the conversion left out or asks to review, or
-  downloaded. It runs the conversion of `cli/convertpresets.php` and writes nothing on the server: the
-  file is deployed with the code. The plugin's settings page moved into a "Configuration as Code"
-  category beside it; its address is unchanged.
+- Site administration > Plugins > Admin tools > Configuration as Code > Export a policy: converts the
+  site's current settings (every admin setting and the enabled state of the plugins whose type can be
+  disabled), a preset stored in Site admin presets, or an uploaded preset XML file of at most 4 MB into a
+  policy file for a chosen environment, shown on the page with what the conversion left out or asks to
+  review, or downloaded. It runs the conversion of `cli/convertpresets.php`, writes nothing on the server
+  (the file is deployed with the code) and logs each export ("Policy exported"). The plugin's settings
+  page moved into a "Configuration as Code" category beside it; its address is unchanged.
 
 ### Changed
 
-- A preset that declares a document type (`<!DOCTYPE`) is refused by the converter, in the CLI and on
-  the page: core never writes one, and refusing it keeps entity declarations away from the parser.
+- A preset that declares a document type is refused by the converter, in the CLI and on the page, in
+  any encoding (the parsed document is checked, not only its bytes): core never writes one.
 - The generated policy's docblock says it came from a site admin preset, no longer naming the CLI.
 
 - Release zips and GitHub downloads now carry `lang/pt_br`, with every other language in the

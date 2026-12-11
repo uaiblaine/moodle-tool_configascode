@@ -34,9 +34,10 @@ What an administrator needs to know before installing it:
   plugin loads no policy and the status check says so. The include reads
   `public/admin/tool/configascode/applypolicy.php`.
 - **Export page:** Site administration > Plugins > Admin tools > Configuration as Code > Export a
-  policy from a preset turns a preset of Site admin presets, or an uploaded preset XML file, into a
-  policy file, shown on the page or downloaded (see [Exporting a policy from the
-  administration](#exporting-a-policy-from-the-administration)); it writes nothing on the server.
+  policy turns the site's current settings, a preset of Site admin presets or an uploaded preset XML
+  file into a policy file, shown on the page or downloaded (see [Exporting a policy from the
+  administration](#exporting-a-policy-from-the-administration)); it writes nothing on the server, and
+  each export is logged ("Policy exported").
 - **Command-line scripts:** `cli/convertpresets.php` turns a site admin preset into a policy file;
   `cli/acceptenvironment.php --run` makes the environment of the node it runs on the one the policy
   synchronisation follows (see [Several web nodes and environments](#several-web-nodes-and-environments)).
@@ -186,18 +187,24 @@ So if `ENV` is set to `QA`, Moodle will load `policy/qa.php`. If `ENV` is set to
 For built-in names, a single dot is allowed only after the complete prefix and only when followed by a non-empty safe suffix: `DEV.local` and `PROD.container1` both resolve to their built-in policies. Dots are not allowed in custom environment names, and multiple dots or unsafe suffix characters cause the `default.php` policy to be used.
 
 ### Exporting a policy from the administration
-Site administration > Plugins > Admin tools > Configuration as Code > Export a policy from a preset does
-the conversion below in the browser. Choose a preset stored in [Site Admin
-Presets](https://docs.moodle.org/503/en/Site_admin_presets) (to export this site's current settings,
-create a preset there first) or upload a preset XML file, name the environment, then:
+Site administration > Plugins > Admin tools > Configuration as Code > Export a policy does the
+conversion below in the browser. Choose what to convert:
 
-- **Preview** shows the policy file and what the conversion left out or asks you to review;
-- **Download** sends the file, named `<environment>.php`.
+- **The current settings of this site**: every setting of the site administration as it is now, and
+  which plugins are enabled (only the types that can be disabled; a disabled one goes to the denylist);
+- **A preset of this site**: one stored in [Site Admin Presets](https://docs.moodle.org/503/en/Site_admin_presets)
+  (the "Starter" and "Full" presets that come with Moodle hold only a few settings);
+- **An uploaded preset file**: a preset XML file of at most 4 MB.
+
+Name the environment, then **Preview** shows the policy file and what the conversion left out or asks
+you to review, and **Download** sends it, named `<environment>.php`. A forced policy locks every setting
+it holds, so remove from a policy of the whole site the settings administrators should keep changing.
 
 The page never writes the file: policy files are code included on every request, so put the download in
 `policy/` through the deployment that delivers the plugin to every web node. The environment name follows
 the rules of `--env` below (`common` and names that would fall back to `default` are refused), and the
-same safety rules decide what the file holds.
+same safety rules decide what the file holds. A preset that declares a document type is refused, in any
+encoding.
 
 ### Converting a site preset file
 You can use the command line utility `cli/convertpresets.php` to convert [Site Admin Presets](https://docs.moodle.org/503/en/Site_admin_presets) files into a policy file.
@@ -291,7 +298,7 @@ You can confirm the active policy in Moodle under `Site administration -> Report
 The status checks help verify that the expected policy is being applied, and confirm that the secure config bootstrap ran before `lib/setup.php`.
 
 ## Plugin allowlist and denylist
-The plugin can also enforce an allowlist and denylist of plugins that support being disabled/enabled such as `Activity Modules (MOD)`. You configure these in `Site administration -> Plugins -> Admin tools -> Configuration as Code`.
+The plugin can also enforce an allowlist and denylist of plugins that support being disabled/enabled such as `Activity Modules (MOD)`. You configure these in `Site administration -> Plugins -> Admin tools -> Configuration as Code -> Settings`.
 
 The `allowlist` is a newline-delimited list of plugins to `allow`, which means they will be enabled. Enter one complete plugin component name on each line:
 

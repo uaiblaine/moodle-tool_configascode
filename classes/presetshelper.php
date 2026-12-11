@@ -172,7 +172,8 @@ class presetshelper {
             );
         }
 
-        // A preset never needs a document type, and refusing one keeps entity declarations away from the parser.
+        // A preset never needs a document type. This refuses the plain spelling before parsing; the check after
+        // parsing below is the one that holds, since another encoding (UTF-16) hides the bytes from this one.
         if (stripos($xmlcontent, '<!DOCTYPE') !== false) {
             throw new moodle_exception(
                 'invalidpresetxml',
@@ -190,7 +191,7 @@ class presetshelper {
             LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING
         );
 
-        if ($xml === false || $xml === null) {
+        if ($xml === false || $xml === null || dom_import_simplexml($xml)->ownerDocument->doctype !== null) {
             throw new moodle_exception(
                 'invalidpresetxml',
                 'tool_configascode',

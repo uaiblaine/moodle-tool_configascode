@@ -15,7 +15,8 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * Exports a site admin preset as a policy file: previewed on the page or downloaded, never written on the server.
+ * Exports the site's settings, or a site admin preset, as a policy file: previewed on the page or downloaded, never written
+ * on the server.
  *
  * @package     tool_configascode
  * @copyright   2026 Anderson Blaine
@@ -38,7 +39,9 @@ $result = null;
 $error = null;
 if ($data = $form->get_data()) {
     try {
-        if ($data->source === export_form::SOURCE_PRESET) {
+        if ($data->source === export_form::SOURCE_SITE) {
+            [$xml, $sourcename] = policy_export::site_settings_xml();
+        } else if ($data->source === export_form::SOURCE_PRESET) {
             [$xml, $sourcename] = policy_export::preset_xml((int)$data->presetid);
         } else {
             $xml = (string)$form->get_file_content('presetfile');
@@ -46,7 +49,20 @@ if ($data = $form->get_data()) {
         }
         $result = policy_export::generate($xml, $sourcename, $data->environment);
     } catch (moodle_exception $e) {
-        $error = $e->getMessage();
+        // The converter's messages name the temporary file on the server; the page says what failed, not where.
+        $error = get_string('export_failed', 'tool_configascode');
+    }
+
+    if ($result !== null) {
+        \tool_configascode\event\policy_exported::create([
+            'context' => context_system::instance(),
+            'other' => [
+                'source' => $data->source,
+                'presetid' => $data->source === export_form::SOURCE_PRESET ? (int)$data->presetid : null,
+                'environment' => $result['environment'],
+                'download' => !empty($data->download),
+            ],
+        ])->trigger();
     }
 
     if ($result !== null && !empty($data->download)) {

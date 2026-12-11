@@ -23,13 +23,17 @@ defined('MOODLE_INTERNAL') || die();
 require_once($CFG->libdir . '/formslib.php');
 
 /**
- * Export page form: which preset to convert, the environment the policy is for, preview or download.
+ * Export page form: which settings to convert (the site's own, a stored preset or an uploaded one), the environment the
+ * policy is for, preview or download.
  *
  * @package     tool_configascode
  * @copyright   2026 Anderson Blaine
  * @license     http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class export_form extends \moodleform {
+    /** Source: every setting of this site as it is now. */
+    public const SOURCE_SITE = 'site';
+
     /** Source: a preset stored in Site admin presets. */
     public const SOURCE_PRESET = 'preset';
 
@@ -50,7 +54,15 @@ class export_form extends \moodleform {
 
         $mform->addElement('header', 'sourceheader', get_string('export_source', 'tool_configascode'));
 
-        $sources = [];
+        $sources = [
+            $mform->createElement(
+                'radio',
+                'source',
+                '',
+                get_string('export_source_site', 'tool_configascode'),
+                self::SOURCE_SITE
+            ),
+        ];
         if ($presets) {
             $sources[] = $mform->createElement(
                 'radio',
@@ -68,7 +80,7 @@ class export_form extends \moodleform {
             self::SOURCE_UPLOAD
         );
         $mform->addGroup($sources, 'sourcegroup', get_string('export_source', 'tool_configascode'), [' '], false);
-        $mform->setDefault('source', $presets ? self::SOURCE_PRESET : self::SOURCE_UPLOAD);
+        $mform->setDefault('source', self::SOURCE_SITE);
         $mform->addHelpButton('sourcegroup', 'export_source', 'tool_configascode');
 
         if ($presets) {
@@ -118,8 +130,11 @@ class export_form extends \moodleform {
             $draftfiles = get_file_storage()->get_area_files($usercontext->id, 'user', 'draft', $draftid, 'id', false);
             if (!$draftfiles) {
                 $errors['presetfile'] = get_string('required');
+            } else if (reset($draftfiles)->get_filesize() > self::MAX_BYTES) {
+                // The file picker lifts its own limit for holders of moodle/course:ignorefilesizelimits.
+                $errors['presetfile'] = get_string('export_toolarge', 'tool_configascode', display_size(self::MAX_BYTES));
             }
-        } else {
+        } else if ($source !== self::SOURCE_SITE) {
             $errors['sourcegroup'] = get_string('required');
         }
 
