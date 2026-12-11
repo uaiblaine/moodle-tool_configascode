@@ -15,8 +15,12 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * Exports the site's settings, or a site admin preset, as a policy file: previewed on the page or downloaded, never written
- * on the server.
+ * Exports the site's settings, or a site admin preset, as a forced policy and an initial file, chosen setting by
+ * setting: previewed on the page or downloaded, never written on the server.
+ *
+ * Three steps: the source form, the table of settings, the preview of both files. Each later step is a POST that
+ * carries the source again and the choices as one JSON field; the server reads the source again and builds every
+ * value from it ({@see \tool_configascode\local\export_request}).
  *
  * @package     tool_configascode
  * @copyright   2026 Anderson Blaine
@@ -27,68 +31,82 @@ require(__DIR__ . '/../../../config.php');
 require_once($CFG->libdir . '/adminlib.php');
 
 use tool_configascode\form\export_form;
-use tool_configascode\local\policy_export;
+use tool_configascode\local\export_page;
+use tool_configascode\local\export_request;
 
 // Requires moodle/site:config, the capability the page is registered with in settings.php.
 admin_externalpage_setup('tool_configascode_export');
 
 $url = new moodle_url('/admin/tool/configascode/export.php');
 $form = new export_form($url);
+$step = optional_param('step', '', PARAM_ALPHA);
 
-$result = null;
-$error = null;
-if ($data = $form->get_data()) {
+$state = [
+    'request' => null,
+    'table' => null,
+    'choices' => null,
+    'result' => null,
+    'file' => null,
+    'usefiles' => true,
+    'error' => null,
+    'dropped' => 0,
+];
+if ($step !== '') {
+    $state = export_request::handle($step);
+} else if ($data = $form->get_data()) {
     try {
-        if ($data->source === export_form::SOURCE_SITE) {
-            [$xml, $sourcename] = policy_export::site_settings_xml();
-        } else if ($data->source === export_form::SOURCE_PRESET) {
-            [$xml, $sourcename] = policy_export::preset_xml((int)$data->presetid);
-        } else {
-            $xml = (string)$form->get_file_content('presetfile');
-            $sourcename = (string)$form->get_new_filename('presetfile');
-        }
-        $result = policy_export::generate($xml, $sourcename, $data->environment);
+        $state['request'] = export_request::from_form($data);
+        $state['table'] = $state['request']->table();
     } catch (moodle_exception $e) {
-        // The converter's messages name the temporary file on the server; the page says what failed, not where.
-        $error = get_string('export_failed', 'tool_configascode');
+        // The converter's own messages name the temporary file on the server; the page says what failed, not where.
+        $state['request'] = null;
+        $state['error'] = export_page::error_message($e);
     }
+}
+['request' => $request, 'table' => $table, 'result' => $result, 'file' => $file] = $state;
 
-    if ($result !== null) {
-        \tool_configascode\event\policy_exported::create([
-            'context' => context_system::instance(),
-            'other' => [
-                'source' => $data->source,
-                'presetid' => $data->source === export_form::SOURCE_PRESET ? (int)$data->presetid : null,
-                'environment' => $result['environment'],
-                'download' => !empty($data->download),
-            ],
-        ])->trigger();
-    }
+if ($result !== null) {
+    \tool_configascode\event\policy_exported::create([
+        'context' => context_system::instance(),
+        'other' => $request->event_other($result['environment'], $file),
+    ])->trigger();
 
-    if ($result !== null && !empty($data->download)) {
+    if ($file !== null) {
         header('X-Content-Type-Options: nosniff');
-        send_file($result['content'], $result['filename'], 0, 0, true, true, 'text/plain');
+        send_file($result[$file]['content'], $result[$file]['filename'], 0, 0, true, true, 'text/plain');
     }
 }
 
 echo $OUTPUT->header();
 echo $OUTPUT->heading(get_string('export_heading', 'tool_configascode'));
-echo $OUTPUT->paragraph(get_string('export_intro', 'tool_configascode'));
 
-if ($error !== null) {
-    echo $OUTPUT->notification($error, \core\output\notification::NOTIFY_ERROR);
+if ($request === null) {
+    echo $OUTPUT->render_from_template('tool_configascode/export_steps', ['steps' => export_page::steps(1)]);
+    echo $OUTPUT->paragraph(get_string('export_intro', 'tool_configascode'));
+}
+if ($state['error'] !== null) {
+    echo $OUTPUT->notification($state['error'], \core\output\notification::NOTIFY_ERROR);
+}
+if ($state['dropped'] > 0) {
+    echo $OUTPUT->notification(
+        get_string('export_choicesdropped', 'tool_configascode', $state['dropped']),
+        \core\output\notification::NOTIFY_WARNING
+    );
 }
 
-$form->display();
-
-if ($result !== null) {
-    echo $OUTPUT->render_from_template('tool_configascode/export_preview', [
-        'heading' => get_string('export_previewheading', 'tool_configascode', $result['filename']),
-        'deploy' => get_string('export_deploy', 'tool_configascode', $result['filename']),
-        'content' => $result['content'],
-        'hasmessages' => !empty($result['messages']),
-        'messages' => array_map(fn(string $message): array => ['text' => $message], $result['messages']),
-    ]);
+if ($request === null) {
+    $form->display();
+} else if ($result === null) {
+    echo $OUTPUT->render_from_template(
+        'tool_configascode/export_table',
+        export_page::table_context($request, $table, $state['choices'], $state['usefiles'])
+    );
+    $PAGE->requires->js_call_amd('tool_configascode/export_table', 'init', ['tool_configascode-export-table']);
+} else {
+    echo $OUTPUT->render_from_template(
+        'tool_configascode/export_files',
+        export_page::files_context($request, $table, $result, $state['choices'], $state['usefiles'])
+    );
 }
 
 echo $OUTPUT->footer();

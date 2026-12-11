@@ -75,6 +75,55 @@ function tool_configascode_apply_policy(?callable $fileexists = null, bool $forc
 }
 
 /**
+ * Adds the initial settings of the current environment to core's custom defaults, for applydefaults.php.
+ *
+ * Includes policy/common.initial.php, then policy/<environment>.initial.php, the environment resolved from ENV as
+ * {@see tool_configascode_apply_policy()} resolves it. policy/default.initial.php stands in only where default.php
+ * stands in for the forced policy: when the environment has neither an initial file nor policy/<environment>.php. A
+ * missing file is skipped. Under PHPUnit and Behat nothing is loaded, as no environment policy is: a test passes
+ * $testing and $policydir. Writes and records nothing: core reads the result as admin_setting::get_defaultsetting()
+ * and admin_apply_default_settings() do.
+ *
+ * @param array $defaults Core's custom defaults so far, by plugin ('moodle' for core) and setting name.
+ * @param ?bool $testing Whether a test site is running, or null to detect it; a seam for tests.
+ * @param ?string $policydir Directory of the initial files, or null for policy/; a seam for tests.
+ * @return array The custom defaults with the initial settings added; the given ones when a file leaves no array.
+ */
+function tool_configascode_apply_defaults(array $defaults, ?bool $testing = null, ?string $policydir = null): array {
+    require_once(__DIR__ . '/classes/helper.php');
+
+    if ($testing ?? \tool_configascode\helper::is_testing()) {
+        return $defaults;
+    }
+    $policydir ??= __DIR__ . '/policy';
+    $suffix = \tool_configascode\helper::INITIAL_SUFFIX;
+    $environment = \tool_configascode\helper::get_environment();
+    $files = [$policydir . '/common' . $suffix, $policydir . '/' . $environment . $suffix];
+    if (!is_file($files[1]) && !is_file($policydir . '/' . $environment . '.php')) {
+        $files[1] = $policydir . '/default' . $suffix;
+    }
+    foreach ($files as $file) {
+        if (is_file($file)) {
+            $defaults = tool_configascode_include_defaults($file, $defaults);
+        }
+    }
+    return $defaults;
+}
+
+/**
+ * Includes one initial file into a copy of the custom defaults, in a scope of its own.
+ *
+ * @param string $file Absolute path of the file.
+ * @param array $defaults Custom defaults so far.
+ * @return array The defaults the file left, or the given ones when it left no array.
+ */
+function tool_configascode_include_defaults(string $file, array $defaults): array {
+    $given = $defaults;
+    include($file);
+    return is_array($defaults) ? $defaults : $given;
+}
+
+/**
  * Returns the status checks for this plugin.
  * @return array
  */

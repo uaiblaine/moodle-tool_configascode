@@ -1,0 +1,49 @@
+{{!
+    This file is part of Moodle - http://moodle.org/
+
+    Moodle is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Moodle is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+}}
+{{!
+    @template tool_configascode/export_value
+
+    One value of the export table: empty, not shown, short, or the start of a long one with its size and, when the
+    source is the current site, a link to its settings page in a new tab. Without the link, a long value of the source
+    says it is whole in the preview; a default or a deployed file's value says neither. Every key is given in every
+    context, so none is looked up in a context around it.
+
+    Example context (json):
+    {
+        "long": true,
+        "empty": false,
+        "notshown": false,
+        "short": false,
+        "text": "",
+        "inpreview": false,
+        "excerpt": "<meta name=\"theme-color\" content=\"#0f6cbf\">…",
+        "meta": "412 characters, 7 lines",
+        "url": "https://example.org/admin/settings.php?section=additionalhtml#admin-additionalhtmlhead",
+        "labels": {"opensetting": "Open the setting", "newtab": "Opens in a new tab", "inpreview": "whole value in the preview"}
+    }
+}}
+{{#empty}}<span class="text-muted">{{text}}</span>{{/empty}}
+{{#notshown}}<span class="text-muted">{{text}}</span>{{/notshown}}
+{{#short}}<span class="tool_configascode-valuetext">{{text}}</span>{{/short}}
+{{#long}}
+<div class="tool_configascode-longvalue">{{excerpt}}</div>
+<div class="tool_configascode-longmeta small text-muted">
+    {{meta}}
+    {{#url}}· <a href="{{url}}" target="_blank" rel="noopener" title="{{labels.newtab}}">{{labels.opensetting}}</a>{{/url}}
+    {{#inpreview}}· {{labels.inpreview}}{{/inpreview}}
+</div>
+{{/long}}

@@ -1,0 +1,160 @@
+{{!
+    This file is part of Moodle - http://moodle.org/
+
+    Moodle is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Moodle is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+}}
+{{!
+    @template tool_configascode/export_files
+
+    Step 3 of the export page: both files, each with what it adds, changes and removes against the deployed one, a
+    copy button and a download; the lines of the deployed files the new ones lose; the line local/defaults.php needs;
+    and the way back to the table, which posts the choices again.
+
+    Example context (json):
+    {
+        "steps": [
+            {"number": 1, "label": "Source", "current": false},
+            {"number": 2, "label": "Settings", "current": false},
+            {"number": 3, "label": "Preview", "current": true}
+        ],
+        "deploytext": "Save each file in the policy directory of the plugin on every web node.",
+        "unread": {"hasunread": false, "files": []},
+        "hasreplacescommon": false,
+        "replacescommon": [],
+        "hasreview": true,
+        "review": [{"text": "Review the setting 'none/additionalhtmlhead': it puts markup on every page."}],
+        "hasleftout": true,
+        "leftoutsummary": "2 settings of the source cannot be exported",
+        "leftout": [{"text": "Skipped the secret setting 'none/smtppass'."}, {"text": "Skipped setting 'none/pathtophp'."}],
+        "files": [
+            {
+                "kind": "forced",
+                "label": "Forced",
+                "isforced": true,
+                "filename": "prod.php",
+                "generated": true,
+                "content": "<?php\n$CFG->forcelogin = 1;\n",
+                "preid": "tool_configascode-file-forced",
+                "emptytext": "Nothing is marked forced, so this file is not generated.",
+                "comparison": {
+                    "added": {"text": "1 added", "keys": [{"key": "moodle/forcelogin"}]},
+                    "changed": {"text": "0 with another value", "keys": []},
+                    "removed": {"text": "0 removed", "keys": []}
+                },
+                "download": [{"name": "step", "value": "download"}, {"name": "file", "value": "forced"}]
+            },
+            {
+                "kind": "initial",
+                "label": "Initial",
+                "isforced": false,
+                "filename": "prod.initial.php",
+                "generated": false,
+                "content": "",
+                "preid": "tool_configascode-file-initial",
+                "emptytext": "Nothing is marked initial, so this file is not generated.",
+                "comparison": null,
+                "download": []
+            }
+        ],
+        "snippet": "if (file_exists($CFG->dirroot . '/admin/tool/configascode/applydefaults.php')) {\n}",
+        "back": [{"name": "step", "value": "table"}],
+        "actionurl": "https://example.org/admin/tool/configascode/export.php"
+    }
+}}
+<div class="tool_configascode-export" data-region="exportfiles">
+    {{> tool_configascode/export_steps }}
+    <p>{{deploytext}}</p>
+    {{> tool_configascode/export_unread }}
+    {{#hasreplacescommon}}
+    <div class="alert alert-warning" role="alert">
+        {{#replacescommon}}
+        <p class="mb-0">{{text}}</p>
+        {{/replacescommon}}
+    </div>
+    {{/hasreplacescommon}}
+    {{#hasreview}}
+    <div class="alert alert-warning" role="alert">
+        <p class="fw-bold mb-1">{{#str}} export_reviewheading, tool_configascode {{/str}}</p>
+        <ul class="mb-0">
+            {{#review}}
+            <li>{{text}}</li>
+            {{/review}}
+        </ul>
+    </div>
+    {{/hasreview}}
+    {{#hasleftout}}
+    <details class="alert alert-info">
+        <summary>{{leftoutsummary}}</summary>
+        <ul class="mb-0 mt-2">
+            {{#leftout}}
+            <li>{{text}}</li>
+            {{/leftout}}
+        </ul>
+    </details>
+    {{/hasleftout}}
+
+    <div class="tool_configascode-files">
+        {{#files}}
+        <div class="tool_configascode-file border rounded d-flex flex-column">
+            <div class="d-flex justify-content-between flex-wrap align-items-center border-bottom p-2">
+                <span>
+                    {{#isforced}}<span class="badge bg-primary text-white">{{label}}</span>{{/isforced}}
+                    {{^isforced}}<span class="badge bg-info text-white">{{label}}</span>{{/isforced}}
+                    <strong>{{filename}}</strong>
+                </span>
+                {{#generated}}
+                <div class="d-flex align-items-center">
+                    <button type="button" class="btn btn-sm btn-outline-secondary me-2" data-action="copytoclipboard"
+                        data-clipboard-target="#{{preid}}">{{#str}} export_copy, tool_configascode {{/str}}</button>
+                    <form method="post" action="{{actionurl}}" class="d-inline">
+                        {{#download}}
+                        <input type="hidden" name="{{name}}" value="{{value}}">
+                        {{/download}}
+                        <button type="submit" class="btn btn-sm btn-secondary">{{#str}} export_download, tool_configascode {{/str}}</button>
+                    </form>
+                </div>
+                {{/generated}}
+            </div>
+            {{#comparison}}
+            <div class="small border-bottom p-2">
+                <p class="mb-1">{{#str}} export_compareheading, tool_configascode {{/str}}</p>
+                <p class="mb-0">{{added.text}}{{#added.keys}} <code>{{key}}</code>{{/added.keys}}</p>
+                <p class="mb-0">{{changed.text}}{{#changed.keys}} <code>{{key}}</code>{{/changed.keys}}</p>
+                <p class="mb-0">{{removed.text}}{{#removed.keys}} <code>{{key}}</code>{{/removed.keys}}</p>
+            </div>
+            {{/comparison}}
+            {{#generated}}
+            <pre class="tool_configascode-filetext mb-0 p-3 bg-light" id="{{preid}}">{{content}}</pre>
+            {{/generated}}
+            {{^generated}}
+            <p class="text-center text-muted p-4 mb-0">{{emptytext}}</p>
+            {{/generated}}
+        </div>
+        {{/files}}
+    </div>
+
+    <h3 class="h5 mt-4">{{#str}} export_defaultsheading, tool_configascode {{/str}}</h3>
+    <p class="small text-muted">{{#str}} export_defaultsintro, tool_configascode {{/str}}</p>
+    <pre class="border rounded p-3 bg-light">{{snippet}}</pre>
+
+    <form method="post" action="{{actionurl}}" class="mt-3">
+        {{#back}}
+        <input type="hidden" name="{{name}}" value="{{value}}">
+        {{/back}}
+        <button type="submit" class="btn btn-secondary">{{#str}} export_back, tool_configascode {{/str}}</button>
+    </form>
+</div>
+{{#js}}
+require(['core/copy_to_clipboard']);
+{{/js}}

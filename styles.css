@@ -1,0 +1,237 @@
+/* Export page (tool_configascode/export_table and export_files). */
+
+.tool_configascode-steps {
+    gap: 0.25rem;
+}
+
+.tool_configascode-step {
+    border-bottom: 3px solid transparent;
+    color: var(--bs-secondary-color, #6a737b);
+}
+
+.tool_configascode-step.tool_configascode-step-current {
+    border-bottom-color: var(--bs-primary, #0f6cbf);
+    color: var(--bs-body-color, #1d2125);
+    font-weight: 600;
+}
+
+.tool_configascode-counters {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.75rem;
+}
+
+@media (max-width: 720px) {
+    .tool_configascode-counters {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+.tool_configascode-counters .tool_configascode-counter {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.5rem;
+    padding: 0.5rem 0.85rem;
+    text-align: start;
+    color: inherit;
+    background: var(--bs-body-bg, #fff);
+    border: 1px solid var(--bs-border-color, #dee2e6);
+    border-radius: var(--bs-border-radius, 0.5rem);
+}
+
+.tool_configascode-counters .tool_configascode-counter strong {
+    font-size: 1.5rem;
+    line-height: 1.2;
+    font-variant-numeric: tabular-nums;
+}
+
+.tool_configascode-counters .tool_configascode-counterlabel {
+    flex-basis: 100%;
+}
+
+.tool_configascode-counters .tool_configascode-counter[aria-pressed="true"] {
+    border-color: var(--bs-primary, #0f6cbf);
+    box-shadow: inset 0 0 0 1px var(--bs-primary, #0f6cbf);
+}
+
+.tool_configascode-counters .tool_configascode-swatch {
+    width: 0.7rem;
+    height: 0.7rem;
+    align-self: center;
+    border-radius: 2px;
+}
+
+.tool_configascode-counters .tool_configascode-swatch-initial {
+    background: var(--bs-info, #008196);
+}
+
+.tool_configascode-counters .tool_configascode-swatch-forced {
+    background: var(--bs-primary, #0f6cbf);
+}
+
+.tool_configascode-counters .tool_configascode-swatch-leaveout {
+    background: var(--bs-secondary, #ced4da);
+}
+
+.tool_configascode-counters .tool_configascode-swatch-locked {
+    background: var(--bs-warning, #f0ad4e);
+}
+
+.tool_configascode-filters {
+    gap: 0.5rem;
+}
+
+.tool_configascode-filters .tool_configascode-search {
+    flex: 1 1 15rem;
+    width: auto;
+    min-width: 12rem;
+}
+
+.tool_configascode-filters .tool_configascode-select {
+    width: auto;
+}
+
+.tool_configascode-tablewrap .tool_configascode-table {
+    table-layout: fixed;
+}
+
+.tool_configascode-table td,
+.tool_configascode-table th {
+    overflow-wrap: anywhere;
+    vertical-align: top;
+}
+
+.tool_configascode-table .tool_configascode-col-check {
+    width: 2.75rem;
+}
+
+.tool_configascode-table .tool_configascode-col-value {
+    width: 17%;
+}
+
+.tool_configascode-table .tool_configascode-col-choice {
+    width: 16rem;
+}
+
+.tool_configascode-table thead th {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    background: var(--bs-body-bg, #fff);
+}
+
+.tool_configascode-table .tool_configascode-section > td,
+.tool_configascode-table .tool_configascode-section > th {
+    background: var(--bs-tertiary-bg, #f8f9fa);
+}
+
+.tool_configascode-table .tool_configascode-sectiontoggle .icon {
+    transition: transform 150ms;
+}
+
+.tool_configascode-table .tool_configascode-sectiontoggle[aria-expanded="false"] .icon {
+    transform: rotate(-90deg);
+}
+
+.tool_configascode-table .tool_configascode-row.tool_configascode-selected > td {
+    background: var(--bs-primary-bg-subtle, #eaf3fb);
+}
+
+.tool_configascode-table .tool_configascode-row.tool_configascode-locked > td {
+    color: var(--bs-secondary-color, #6a737b);
+}
+
+.tool_configascode-table .tool_configascode-reason {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.35rem;
+    color: var(--bs-warning-text-emphasis, #7a4b0a);
+}
+
+.tool_configascode-table .tool_configascode-infile {
+    margin-top: 0.2rem;
+    color: var(--bs-warning-text-emphasis, #7a4b0a);
+}
+
+.tool_configascode-table .tool_configascode-value,
+.tool_configascode-table .tool_configascode-valuetext {
+    font-variant-numeric: tabular-nums;
+}
+
+.tool_configascode-table .tool_configascode-longvalue {
+    display: -webkit-box;
+    overflow: hidden;
+    font-family: var(--bs-font-monospace, monospace);
+    font-size: 0.8rem;
+    word-break: break-all;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+}
+
+.tool_configascode-table .btn-group .btn {
+    white-space: nowrap;
+}
+
+/*
+ * The action bar after the table. Sticky, so no ancestor between it and the page's scroller may set overflow.
+ * z-index: over Boost's footer help button (1000), under its drawers (from 1015) and the navbar (1030).
+ */
+.tool_configascode-export .tool_configascode-footer {
+    position: sticky;
+    bottom: 0;
+    z-index: 1010;
+    padding: 0.5rem 0.75rem;
+    background: var(--bs-body-bg, #fff);
+    border-top: 1px solid var(--bs-border-color, #dee2e6);
+}
+
+/* On Behat sites the bar is not stuck, as core does with its own: it would take the clicks meant for what it covers. */
+.behat-site .tool_configascode-export .tool_configascode-footer {
+    position: static;
+}
+
+.tool_configascode-footer .tool_configascode-footerrow,
+.tool_configascode-footer .tool_configascode-footergroup {
+    gap: 0.5rem;
+}
+
+/* A control focused or scrolled to is not left behind the bar. */
+.tool_configascode-table input,
+.tool_configascode-table button,
+.tool_configascode-table a {
+    scroll-margin-bottom: 12rem;
+}
+
+.tool_configascode-export .tool_configascode-files {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+}
+
+@media (max-width: 960px) {
+    .tool_configascode-export .tool_configascode-files {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+.tool_configascode-export .tool_configascode-filetext {
+    flex: 1;
+    max-height: 26rem;
+    overflow: auto;
+    font-size: 0.8rem;
+}
+
+@media (max-width: 860px) {
+    .tool_configascode-export .tool_configascode-tablewrap {
+        overflow-x: auto;
+    }
+
+    .tool_configascode-tablewrap .tool_configascode-table {
+        min-width: 50rem;
+    }
+
+    .tool_configascode-table thead th {
+        position: static;
+    }
+}

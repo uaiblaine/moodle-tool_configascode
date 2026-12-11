@@ -50,6 +50,12 @@ class helper {
         'xsendfile', 'xsendfilealiases', 'disableupdateautodeploy',
     ];
 
+    /**
+     * Suffix of the initial files, policy/<environment>.initial.php and common.initial.php. Never an environment's file:
+     * {@see self::normalise_environment()} returns no name with a dot, so get_policy_path() never names one.
+     */
+    public const INITIAL_SUFFIX = '.initial.php';
+
     /** Prefixes of $CFG keys config.php owns (database connection, replaced core classes, sessions, test sites). */
     public const BOOTSTRAP_PREFIXES = ['db', 'alternative_', 'session_', 'phpunit_', 'behat_'];
 

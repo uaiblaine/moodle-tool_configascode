@@ -52,6 +52,7 @@ return new class extends phpunit_coverage_info {
     protected $excludelistfiles = [
       'version.php',
       'applypolicy.php',
+      'applydefaults.php',
       'settings.php',
       'cli/acceptenvironment.php',
       'cli/convertpresets.php',

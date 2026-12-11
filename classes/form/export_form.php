@@ -23,8 +23,8 @@ defined('MOODLE_INTERNAL') || die();
 require_once($CFG->libdir . '/formslib.php');
 
 /**
- * Export page form: which settings to convert (the site's own, a stored preset or an uploaded one), the environment the
- * policy is for, preview or download.
+ * Export page form, step 1: which settings to convert (the site's own, a stored preset or an uploaded one) and the
+ * environment the files are for. The table of settings follows.
  *
  * @package     tool_configascode
  * @copyright   2026 Anderson Blaine
@@ -100,12 +100,8 @@ class export_form extends \moodleform {
         $mform->addRule('environment', null, 'required', null, 'client');
         $mform->addHelpButton('environment', 'export_environment', 'tool_configascode');
 
-        $buttons = [
-            $mform->createElement('submit', 'preview', get_string('export_preview', 'tool_configascode')),
-            $mform->createElement('submit', 'download', get_string('export_download', 'tool_configascode')),
-        ];
-        $mform->addGroup($buttons, 'buttonar', '', [' '], false);
-        $mform->closeHeaderBefore('buttonar');
+        $mform->addElement('submit', 'choose', get_string('export_choose', 'tool_configascode'));
+        $mform->closeHeaderBefore('choose');
     }
 
     /**

@@ -35,9 +35,13 @@ What an administrator needs to know before installing it:
   `public/admin/tool/configascode/applypolicy.php`.
 - **Export page:** Site administration > Plugins > Admin tools > Configuration as Code > Export a
   policy turns the site's current settings, a preset of Site admin presets or an uploaded preset XML
-  file into a policy file, shown on the page or downloaded (see [Exporting a policy from the
+  file into two files, a forced policy and an initial file, chosen setting by setting in a table and
+  previewed or downloaded (see [Exporting a policy from the
   administration](#exporting-a-policy-from-the-administration)); it writes nothing on the server, and
-  each export is logged ("Policy exported").
+  each preview or download is logged ("Policy exported", without any setting value).
+- **Initial settings (optional):** to use the initial files, add the `applydefaults.php` include to the
+  site's own `local/defaults.php` (see [Initial settings](#initial-settings)). Without it the initial
+  files are never read.
 - **Command-line scripts:** `cli/convertpresets.php` turns a site admin preset into a policy file;
   `cli/acceptenvironment.php --run` makes the environment of the node it runs on the one the policy
   synchronisation follows (see [Several web nodes and environments](#several-web-nodes-and-environments)).
@@ -188,7 +192,7 @@ For built-in names, a single dot is allowed only after the complete prefix and o
 
 ### Exporting a policy from the administration
 Site administration > Plugins > Admin tools > Configuration as Code > Export a policy does the
-conversion below in the browser. Choose what to convert:
+conversion below in the browser, in three steps. First choose what to convert:
 
 - **The current settings of this site**: every setting of the site administration as it is now, and
   which plugins are enabled (only the types that can be disabled; a disabled one goes to the denylist);
@@ -196,15 +200,40 @@ conversion below in the browser. Choose what to convert:
   (the "Starter" and "Full" presets that come with Moodle hold only a few settings);
 - **An uploaded preset file**: a preset XML file of at most 4 MB.
 
-Name the environment, then **Preview** shows the policy file and what the conversion left out or asks
-you to review, and **Download** sends it, named `<environment>.php`. A forced policy locks every setting
-it holds, so remove from a policy of the whole site the settings administrators should keep changing.
+Name the environment and press **Choose settings**. The table lists every setting of the source, grouped
+by the sections of the site administration, with its value, core's own default and, per row, **Leave out**,
+**Initial** (written to `<environment>.initial.php`, an editable default) or **Forced** (written to
+`<environment>.php`, locked in the administration). Rows can be marked one by one or selected and marked
+together, with an undo; search, the section and choice filters and the counters narrow the list. The
+table starts from the choices of the files already deployed for that environment, read without running
+them: where the source's value differs from a file's, the new file takes the source's value unless you
+tick **Keep this** (or **Keep all the file values**). The plugins `common.php` disables start as
+**Forced** when the environment's file sets no list of its own, since a list of disabled plugins in the
+new file replaces the common one; the preview names those a new list drops as removed, and warns when
+`common.php` sets the list in a way the page cannot read. Lines of the deployed files the page cannot write
+again (a hand-written secret, any other PHP) are listed by line and name, never with their value, before
+you download, with the lines of a setting whose current value is refused and the second line of a setting
+both files declare. The page reads a file only up to the first line that can end it early (a `return`,
+`exit`, `die` or `goto`) or opens a block in the alternative syntax (`if (x):`); every line from there on
+is listed as not read. Settings the safety rules refuse are shown without their value, with the reason. A disabled
+plugin can only be forced (the denylist) or left out. Long values are shown truncated; when the source is
+this site, **Open the setting** opens its settings page in a new tab.
 
-The page never writes the file: policy files are code included on every request, so put the download in
-`policy/` through the deployment that delivers the plugin to every web node. The environment name follows
-the rules of `--env` below (`common` and names that would fall back to `default` are refused), and the
-same safety rules decide what the file holds. A preset that declares a document type is refused, in any
-encoding.
+When a preview or a download is refused, the table comes back with your choices, less those that can no
+longer be marked, and the reason above it.
+
+**Preview the files** shows both files, what each adds, changes and removes against the deployed one, what
+the conversion left out and what it asks you to review, with a **Download** per file. **Back to the
+settings** returns to the table with your choices. A forced policy locks every setting it holds, so mark
+initial, or leave out, the settings administrators should keep changing.
+
+The page never writes the files: policy files are code included on every request, so put the downloads in
+`policy/` through the deployment that delivers the plugin to every web node. Each step sends the page only
+which rows go where; the server reads the source again and writes every value from it. The environment
+name follows the rules of `--env` below (`common` and names that would fall back to `default` are
+refused), and the same safety rules decide what the files hold. A preset that declares a document type is
+refused, in any encoding. An uploaded preset is kept in your draft files, which Moodle removes after a few
+days: past that, the page asks you to upload it again.
 
 ### Converting a site preset file
 You can use the command line utility `cli/convertpresets.php` to convert [Site Admin Presets](https://docs.moodle.org/503/en/Site_admin_presets) files into a policy file.
@@ -225,9 +254,47 @@ The generated file is PHP that every request includes, and a forced value wins a
 - the whole `tool_configascode` section: set the lists and task switches by hand in the policy (a preset could otherwise force `pluginallowlist` to `auth_none` or switch the tasks off);
 - the core keys `config.php` owns or that decide who logs in or what code runs (`wwwroot`, `dataroot`, `dirroot`, `siteadmins`, `auth`, `customscripts`, `xsendfile`, `disableupdateautodeploy`, `db*`, `alternative_*`, `forced_plugin_settings` and the like);
 - every setting that names a file, a program or a directory on the server: the ones the admin tree types as a file, executable or directory setting (`pathtophp`, `pathtodu`, `aspellpath`, `antivirus_clamav/pathtoclam`, `filter_tex/pathlatex` and so on, the settings core's own preset import guards with `preventexecpath`), and by name, whatever class the tree gives them (`pathto*`, which covers `antivirus_clamav/pathtounixsocket`, `ssl_cert`, `ssl_key`, `ssl_cainfo`, `ssl_capath` and the `alternatessl_` forms of `search_solr`, `aspellpath`, `geoip2file`, `filter_tex/path*`, `filter_algebra/path*`, `enrol_flatfile/location`), because plugins list file and socket paths as plain text settings; set those in `config.php` after checking them;
+- the settings of every theme other than Boost (a theme keeps its look with its own tools), and every setting that holds an uploaded file (`admin_setting_configstoredfile` and its subclasses: the site logos, Boost's images and preset files, any plugin's), which a policy cannot carry;
 - secrets: every setting the admin tree types as a password (`admin_setting_configpasswordunmask` and its subclasses, `admin_setting_encryptedpassword`), whatever its name; every name in core's "Settings with passwords" list (`adminpresets/sensiblesettings`, or core's default list when the site's is empty); names ending in `pass`, `password` or `_pw` or holding `_pass`, `pwd`, `secret`, `token`, `apikey`, `api_key`, `privatekey`, `private_key`, `encryptionkey`, `signingkey`, `accesskey`, `authkey` (with or without `_`), `jwt`, `salt`, `hmac`, `credential`, `bearer` or the word `dsn`; and any value shaped like a private key or an address with a password, whatever the name.
 
 It converts but lists for review the core settings that put markup on every page or steer outbound requests and client addresses (`additionalhtml*`, `enabletrusttext`, `allowobjectembed`, `curlsecurity*`, `getremoteaddrconf`, `proxy*`), the core settings that open or close a way into the site (`enablewebservices`, `enablemobilewebservice`, `webserviceprotocols`, `enrol_plugins_enabled`, `cronclionly`), and the plugin settings that steer an outbound or logging destination (`logstore_database/db*` and plugin setting names ending in `host`, `url`, `server`, `endpoint` or `socket`). It names the source preset by its file name only, with control and bidirectional characters removed, and refuses the result unless it parses and holds nothing but settings. It checks the text against an allowlist of tokens (only `$CFG` and `$denylist` assignments, one `require_once` of `common.php` and `implode()`). It writes through a temporary file created with mode 0640 and renamed into place, keeping the mode and group of the file it replaces when there is one, without its execute and world-write bits, and prints the mode the file ended with and a reminder that the web server user must be able to read `policy/<env>.php`; it refuses `--env=common` (`common.php` is shared by every policy) and any `--env` value that is not a valid environment name, which would otherwise replace `policy/default.php`. It reads the admin tree as the site administrator. Generate the file where you build your release and deploy it with the code to every node.
+
+### Initial settings
+A forced policy locks what it declares. An initial file instead gives settings their **default**: the
+value Moodle writes when it installs and when a setting first appears (a new plugin, a new version), and
+shows as "Default" in the administration, where the setting stays editable. It is core's own
+`local/defaults.php` mechanism, one file per environment:
+
+- `policy/<environment>.initial.php` and `policy/common.initial.php` hold lines in core's format,
+  `$defaults['moodle']['forcelogin'] = 1;` for a core setting and `$defaults['mod_lesson']['maxanswers'] = 3;`
+  for a plugin's. The export page writes them; the stubs shipped with the plugin declare nothing.
+- The environment resolves as for the forced policy (`ENV`, the same normalisation), and
+  `default.initial.php` is the fallback only when the forced layer falls back to `default.php`: the
+  environment has neither `<environment>.initial.php` nor `<environment>.php`. An environment with a forced
+  policy and no initial file gets no other environment's initial values. `common.initial.php` is loaded
+  first, for every environment. A missing file is skipped.
+- Core reads them only through the site's own `local/defaults.php`, which core includes when it builds the
+  administration tree. Add these lines to it once per site (create the file if the site has none):
+
+```php
+if (file_exists($CFG->dirroot . '/admin/tool/configascode/applydefaults.php')) {
+    require($CFG->dirroot . '/admin/tool/configascode/applydefaults.php');
+}
+```
+
+  Lines after the include still win, so the site can keep its own defaults. During
+  `admin/cli/install.php` the plugin is not installed yet but its files are there: run the installer with
+  `ENV` set to have a new site born with the initial values.
+
+What the initial layer does not do yet:
+
+- It never changes a setting that already has a value: there is no command or page yet that applies the
+  initial values to an existing site, or resets a site to them (planned).
+- `cli/convertpresets.php` writes forced policies only; initial files come from the export page.
+- The status check does not report the initial files, and a plugin's enabled state has no initial form
+  (only the forced denylist).
+- A setting both forced and initial takes the forced value.
+- Nothing is loaded on a PHPUnit or Behat site.
 
 ### Recommended pattern
 A practical deployment pattern is:

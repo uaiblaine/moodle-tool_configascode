@@ -1,7 +1,7 @@
 # Initial settings beside forced policies (proposal, 2026-12-10)
 
-Status: proposal for the owner; nothing implemented. Decisions asked of the owner are in the last
-section.
+Status (2026-12-11, version 2026121002): **I1 and I3 are built, I2 is not.** "As built" notes under each
+step say where the code differs from the proposal. Decisions asked of the owner are in the last section.
 
 ## The question
 
@@ -74,9 +74,24 @@ the default Dashboard, which is blocks, not settings.
   `local/defaults.php` stays the site's file; values written after the include win, so a site can still
   add its own. During `admin/cli/install.php` the plugin is not installed yet, but its files are there,
   and the include reads only files: run the installer with `ENV` set.
-- A fallback environment (invalid `ENV`, no file) loads `default.initial.php` and says so in the status
-  check, as the forced layer does; `common` is never an environment.
+- A fallback environment (invalid `ENV`, no `<env>.php` and no `<env>.initial.php`) loads
+  `default.initial.php` and says so in the status check, as the forced layer does; `common` is never an
+  environment.
 - A setting both forced and initial: the forced value wins over whatever the default wrote; the status check lists the overlap so the files can be cleaned.
+
+As built:
+
+- `applydefaults.php` refuses a direct request (403, no output) unless `$CFG` and `$defaults` are in scope,
+  and calls `tool_configascode_apply_defaults()` in `lib.php`, which resolves the environment with
+  `helper::normalise_environment()` and loads `common.initial.php`, then `<env>.initial.php`, or
+  `default.initial.php` when the environment has neither that file nor `<env>.php`; a missing file is
+  skipped. It loads nothing on a PHPUnit or Behat site.
+- The files use `require`, not `require_once`: core can build the admin tree, and include
+  `local/defaults.php`, more than once in a request. A generated environment file requires
+  `common.initial.php` itself, and the loader includes it too; including it twice sets the same keys.
+- An environment name never resolves to an initial file: a normalised name has no dot (`prod.initial` is
+  the built-in `prod`, `qa.initial` is refused by the page and the CLI).
+- Not built: the status check rows (fallback environment, forced and initial overlap).
 
 ### I2. Applying the initial values to a site that already exists
 
@@ -105,6 +120,15 @@ forced value with extra steps.
 The export page and `cli/convertpresets.php` gain a choice, "Forced policy" or "Initial settings": the
 same conversion, the same refusals, emitted as `$defaults[...]` lines into `<env>.initial.php`. A
 preset of a configured site then becomes the birth configuration of the next one.
+
+As built: the choice is per setting, not per file. The export page lists every setting of the source and
+each row goes to the initial file, the forced policy or neither, starting from what the deployed files of
+the environment declare (read statically by `classes/local/policy_reader.php`, never included); both files
+come out of one preview. One classification, `presetshelper::classify()`, decides for the CLI converter,
+the page, the reader and both file renderers, and it now also refuses the settings of themes other than
+Boost and settings holding an uploaded file. The generated initial file passes a token allowlist of its
+own. `cli/convertpresets.php` has no initial option yet. A plugin's enabled state has only the forced form
+(decision 3 below is still open).
 
 ### I4. The initial Dashboard
 
@@ -169,10 +193,10 @@ hook. Only the settings around the page are settings, and they belong to I1: `en
 
 | Step | Contents | Tier |
 |---|---|---|
-| I1 | `applydefaults.php`, `policy/*.initial.php` stubs, helper for the path, status check rows, README | 2 (no SQL, no install.xml), tests through `admin_setting::get_defaultsetting()` and `admin_apply_default_settings()` on a tree built with the include |
-| I2 | command and page, two modes, lock, `config_log`, refusals | 3 (writes configuration, capabilities), `secure-by-design` first |
-| I3 | converter output mode, page choice | 2 |
-| I4 | dashboard file, install step, apply and export of the default pages, refusals of non-portable block settings | 3 (writes block instances, an install step), `secure-by-design` first |
+| I1 (built, without the status check rows) | `applydefaults.php`, `policy/*.initial.php` stubs, helper for the path, status check rows, README | 2 (no SQL, no install.xml), tests through `admin_setting::get_defaultsetting()` and `admin_apply_default_settings()` on a tree built with the include |
+| I2 (not built) | command and page, two modes, lock, `config_log`, refusals | 3 (writes configuration, capabilities), `secure-by-design` first |
+| I3 (built on the page, per setting; no CLI option) | converter output mode, page choice | 2 |
+| I4 (not built) | dashboard file, install step, apply and export of the default pages, refusals of non-portable block settings | 3 (writes block instances, an install step), `secure-by-design` first |
 
 No table is needed: the stored values are core's rows, and the record of each application is
 `config_log`.

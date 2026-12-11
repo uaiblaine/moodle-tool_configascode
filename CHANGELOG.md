@@ -3,6 +3,36 @@
 All notable changes to this fork are documented in this file. Upstream's changes are in
 [martinholden/moodle-tool_configascode](https://github.com/martinholden/moodle-tool_configascode).
 
+## [2026121002] - 2026-12-11 (fork 1.0.1+uai.5)
+
+### Added
+
+- Initial settings beside forced policies: `policy/<environment>.initial.php` and `policy/common.initial.php`
+  hold `$defaults[...]` lines in core's `local/defaults.php` format, and `applydefaults.php` loads them for
+  the node's environment when the site's `local/defaults.php` includes it. Core then uses their values as
+  the settings' defaults: written at install and when a setting first appears, and shown as "Default".
+  Nothing applies them to an existing site yet. `default.initial.php` stands in only for an environment with
+  neither an initial file nor a forced policy.
+- The export page chooses setting by setting: after the source form, a table of every setting of the
+  source grouped by the administration's sections, each marked **Initial**, **Forced** or **Leave out**,
+  one by one or in batches with undo, with search, filters and counters. It starts from the choices of the
+  deployed files of the environment, shows where the source's value differs from theirs ("Keep this",
+  "Keep all the file values"), lists the lines of the deployed files the new ones would lose (never their
+  values), and previews both files with what each adds, changes and removes, a download per file and the
+  `local/defaults.php` lines. Long values are shown truncated, with a link to the setting's page when the
+  source is this site. Every step posts the source again and the server builds every value from it. The
+  plugins `common.php` disables start as Forced where the environment's file sets no list of its own, so a
+  new list keeps them, and the preview says what a new list drops or replaces there; a refused preview or download
+  returns to the table with the choices; a deployed file is read only up to the first line that can end it
+  early or opens an alternative-syntax block.
+
+### Changed
+
+- The converter, on the page and in `cli/convertpresets.php`, leaves out the settings of themes other than
+  Boost and settings that hold an uploaded file (site logos, theme images, any plugin's). The page reads the
+  deployed policy files without running them.
+- The export event records which file was downloaded.
+
 ## [2026121001] - 2026-12-10 (fork 1.0.1+uai.4)
 
 ### Added
