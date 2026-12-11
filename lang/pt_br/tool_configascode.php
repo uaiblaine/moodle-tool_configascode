@@ -62,6 +62,47 @@ $string['emptypresetfile'] = 'O arquivo XML da predefinição está vazio: {$a}'
 $string['enforce_plugin_allowlist_task'] = 'Aplicar a lista de plugins permitidos';
 $string['enforce_plugin_allowlist_task_enabled'] = 'Ativar a tarefa que aplica a lista de plugins permitidos';
 $string['enforce_plugin_allowlist_task_enabled_desc'] = 'Quando desativada, a tarefa agendada não aplica a lista de plugins permitidos nem a lista de plugins proibidos.';
+$string['event_policy_exported'] = 'Política exportada';
+$string['export_deploy'] = 'Salve este arquivo como policy/{$a} no diretório do plugin de cada nó web, pela implantação que entrega o código. Esta página não grava nada no servidor.';
+$string['export_download'] = 'Baixar';
+$string['export_environment'] = 'Ambiente';
+$string['export_environment_help'] = 'O ambiente ao qual a política se destina; ele dá nome ao arquivo, policy/<ambiente>.php.
+
+* Um nome que começa com prod, stage, dev, local ou default é salvo com esse nome: "production" gera prod.php.
+* Qualquer outro nome de letras, dígitos, \'_\' e \'-\' é mantido, em minúsculas: "QA" gera qa.php, carregado pelos nós cujo ENV é exatamente esse nome.
+* "common" é recusado: toda política o inclui.
+
+**Exemplo**: prod, para baixar prod.php para os nós de produção.';
+$string['export_failed'] = 'Não foi possível converter as configurações: a predefinição está vazia, não é um XML válido ou declara um tipo de documento, ou a política gerada falhou na verificação de segurança. Nada foi exportado.';
+$string['export_heading'] = 'Exportar uma política';
+$string['export_intro'] = 'Converte as configurações deste site, ou uma predefinição de administração do site, em um arquivo de política da Configuração como código, como faz o cli/convertpresets.php, e o mostra ou baixa. Configurações que apontam para um arquivo ou programa no servidor, segredos e as configurações deste próprio plugin ficam fora do arquivo.';
+$string['export_invalidenvironment'] = 'Informe um nome de ambiente com letras, dígitos, \'_\' e \'-\', como prod, stage ou qa, ou "default". "common" é compartilhado por todos os ambientes e não pode ser exportado.';
+$string['export_messages'] = 'A conversão deixou de fora as configurações a seguir, ou as manteve e pede que você as revise:';
+$string['export_nopreset'] = 'Escolha uma das predefinições deste site.';
+$string['export_preset'] = 'Predefinição';
+$string['export_presetfile'] = 'Arquivo da predefinição';
+$string['export_preview'] = 'Pré-visualizar';
+$string['export_previewheading'] = 'Arquivo de política {$a}';
+$string['export_source'] = 'Origem';
+$string['export_source_help'] = 'Quais configurações viram a política.
+
+* **As configurações atuais deste site**: todas as configurações da administração do site como estão agora, e quais plugins estão habilitados ou desabilitados.
+* **Uma predefinição deste site**: uma das predefinições listadas na página "Predefinições de administração do site". As que vêm com o Moodle ("Starter" e "Full") têm só algumas configurações.
+* **Um arquivo de predefinição enviado**: um arquivo XML exportado de "Predefinições de administração do site" neste site ou em outro.
+
+Quando usar cada uma:
+
+* Para copiar a configuração deste site para outro ambiente, escolha **As configurações atuais deste site**.
+* Para aplicar um conjunto escolhido de configurações, guarde-o como predefinição na página "Predefinições de administração do site" e escolha **Uma predefinição deste site**.
+* Para trazer as configurações de outro site, exporte a predefinição dele lá e escolha **Um arquivo de predefinição enviado**.
+
+**Exemplo**: as configurações atuais do site de homologação, exportadas como prod.php.
+
+Uma política forçada trava na administração cada configuração que contém, então uma política com todas as configurações do site não deixa nenhuma editável: tire do arquivo as configurações que os administradores devem continuar alterando.';
+$string['export_source_preset'] = 'Uma predefinição deste site';
+$string['export_source_site'] = 'As configurações atuais deste site';
+$string['export_source_upload'] = 'Um arquivo de predefinição enviado';
+$string['export_toolarge'] = 'O arquivo da predefinição é maior que {$a}.';
 $string['invalidgeneratedpolicy'] = 'O arquivo de política gerado não passou na verificação de segurança e não foi gravado.';
 $string['invalidpresetxml'] = 'O arquivo XML da predefinição é inválido: {$a}';
 $string['pluginallowlist'] = 'Lista de plugins permitidos';

@@ -1,0 +1,212 @@
+<?php
+// This file is part of Moodle - http://moodle.org/
+//
+// Moodle is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+
+namespace tool_configascode\local;
+
+use moodle_exception;
+use tool_configascode\helper;
+use tool_configascode\preset_converter;
+use tool_configascode\presetshelper;
+
+/**
+ * Builds a policy file from a site admin preset for the export page, without writing it anywhere.
+ *
+ * The page's twin of cli/convertpresets.php: both hand the preset to {@see presetshelper}, which decides what a
+ * policy may hold. The CLI writes the file into policy/; the page only returns its text, to be previewed or
+ * downloaded, since policy files are code deployed with the plugin to every node and the web server never
+ * writes under dirroot.
+ *
+ * @package     tool_configascode
+ * @copyright   2026 Anderson Blaine
+ * @license     http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
+final class policy_export {
+    /**
+     * The site admin presets stored on this site, by id, sorted by name.
+     *
+     * @return array<int, string> Preset names (plain text) by preset id.
+     */
+    public static function preset_options(): array {
+        global $DB;
+        $options = [];
+        foreach ($DB->get_records('adminpresets', null, 'name ASC, id ASC', 'id, name') as $preset) {
+            $options[(int)$preset->id] = format_string($preset->name, true, ['escape' => false]);
+        }
+        return $options;
+    }
+
+    /**
+     * The XML of a stored preset, as Site admin presets downloads it.
+     *
+     * @param int $presetid Id of a row of adminpresets.
+     * @return array{0: string, 1: string} The XML and the preset's name.
+     * @throws moodle_exception When the preset does not exist.
+     */
+    public static function preset_xml(int $presetid): array {
+        global $DB;
+        $name = $DB->get_field('adminpresets', 'name', ['id' => $presetid], MUST_EXIST);
+        self::load_xml_writer();
+        [$xml] = (new \core_adminpresets\manager())->download_preset($presetid);
+        return [$xml, (string)$name];
+    }
+
+    /**
+     * The XML of a preset holding every setting of this site now, written nowhere.
+     *
+     * What Site admin presets stores when it creates a preset from the current settings
+     * ({@see \core_adminpresets\manager::export_preset()}) and then downloads, built in memory: every setting the admin
+     * tree lists, with its value and attributes, except core's sensible settings; and the enabled state of the plugins
+     * whose type can be disabled. Core's export also lists the plugins of types that cannot be disabled, as disabled,
+     * which the converter would turn into denylist entries for every local and admin tool plugin.
+     *
+     * @return array{0: string, 1: string} The XML and the name the policy's docblock cites.
+     */
+    public static function site_settings_xml(): array {
+        self::load_xml_writer();
+        $sensible = array_flip(explode(',', str_replace(' ', '', (string)get_config('adminpresets', 'sensiblesettings'))));
+
+        $output = new \memory_xml_output();
+        $writer = new \xml_writer($output);
+        $writer->start();
+        $writer->begin_tag('PRESET');
+        $writer->full_tag('NAME', 'current site settings');
+
+        $writer->begin_tag('ADMIN_SETTINGS');
+        self::load_select_choices(admin_get_root(false, true)->children);
+        foreach ((new \core_adminpresets\manager())->get_site_settings() as $plugin => $settings) {
+            $tag = str_replace('/', '__', strtoupper($plugin));
+            $writer->begin_tag($tag);
+            $writer->begin_tag('SETTINGS');
+            foreach ($settings as $name => $setting) {
+                if (isset($sensible["{$name}@@{$plugin}"])) {
+                    continue;
+                }
+                $writer->full_tag(strtoupper($name), $setting->get_value(), $setting->get_attributes_values() ?: []);
+            }
+            $writer->end_tag('SETTINGS');
+            $writer->end_tag($tag);
+        }
+        $writer->end_tag('ADMIN_SETTINGS');
+
+        $writer->begin_tag('PLUGINS');
+        $pluginmanager = \core_plugin_manager::instance();
+        foreach (array_keys($pluginmanager->get_plugin_types()) as $type) {
+            $class = \core_plugin_manager::resolve_plugininfo_class($type);
+            $plugins = $pluginmanager->get_present_plugins($type);
+            if (!$plugins || !$class::plugintype_supports_disabling()) {
+                continue;
+            }
+            $writer->begin_tag(strtoupper($type));
+            foreach (array_keys($plugins) as $name) {
+                $writer->full_tag(strtoupper($name), $class::get_enabled_plugin($name));
+            }
+            $writer->end_tag(strtoupper($type));
+        }
+        $writer->end_tag('PLUGINS');
+
+        $writer->end_tag('PRESET');
+        $writer->stop();
+        return [$output->get_allcontents(), 'current-site-settings.xml'];
+    }
+
+    /**
+     * Loads the choices of every select setting of the admin tree, as its settings page does before showing it.
+     *
+     * Core's preset reader ({@see \core_adminpresets\local\setting\adminpresets_admin_setting_configmultiselect})
+     * reads the choices of a multiple select without loading them, and a setting whose choices load on demand
+     * (load_choices()) would hold null there and stop the whole export with a TypeError.
+     *
+     * @param array $children Children of an admin category, from the full tree get_site_settings() reads.
+     * @return void
+     */
+    private static function load_select_choices(array $children): void {
+        foreach ($children as $child) {
+            if ($child instanceof \admin_category) {
+                self::load_select_choices($child->children);
+            } else if ($child instanceof \admin_settingpage) {
+                foreach ((array)$child->settings as $setting) {
+                    if ($setting instanceof \admin_setting_configselect) {
+                        $setting->load_choices();
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Loads the XML writer core's preset download uses, as tool_admin_presets' export action loads it.
+     *
+     * @return void
+     */
+    private static function load_xml_writer(): void {
+        global $CFG;
+        require_once($CFG->dirroot . '/backup/util/xml/xml_writer.class.php');
+        require_once($CFG->dirroot . '/backup/util/xml/output/xml_output.class.php');
+        require_once($CFG->dirroot . '/backup/util/xml/output/memory_xml_output.class.php');
+    }
+
+    /**
+     * Whether a name can be given to the policy to export.
+     *
+     * The rule of the CLI's --env, {@see preset_converter::environment_option_error()}: not empty and not a value that
+     * only normalises to 'default' because it is malformed or unsafe ('common' among them, since
+     * {@see helper::normalise_environment()} maps it to 'default').
+     *
+     * @param string $environment The environment name typed by the administrator.
+     * @return bool
+     */
+    public static function is_valid_environment(string $environment): bool {
+        return preset_converter::environment_option_error($environment) === null;
+    }
+
+    /**
+     * Converts preset XML into the text of a policy file.
+     *
+     * @param string $xml The preset XML.
+     * @param string $sourcename Name of the source (preset or uploaded file), cited in the policy's docblock.
+     * @param string $environment Environment the policy is for; names the file.
+     * @return array{content: string, filename: string, environment: string, messages: string[]} The policy text,
+     *     its file name (<environment>.php), the normalised environment and what the conversion left out or
+     *     asks to review.
+     * @throws moodle_exception When the environment is invalid, or the preset or the generated policy is refused.
+     */
+    public static function generate(string $xml, string $sourcename, string $environment): array {
+        if (!self::is_valid_environment($environment)) {
+            throw new moodle_exception('export_invalidenvironment', 'tool_configascode');
+        }
+        $environment = helper::normalise_environment($environment);
+
+        // The helper reads a file and cites its base name in the policy's docblock.
+        $basename = clean_filename(trim($sourcename)) ?: 'preset';
+        if (!str_ends_with(strtolower($basename), '.xml')) {
+            $basename .= '.xml';
+        }
+        $path = make_request_directory() . DIRECTORY_SEPARATOR . $basename;
+        if (file_put_contents($path, $xml) !== strlen($xml)) {
+            throw new moodle_exception('export_failed', 'tool_configascode');
+        }
+
+        $helper = new presetshelper($path);
+        $content = $helper->get_policy_content();
+
+        return [
+            'content' => $content,
+            'filename' => $environment . '.php',
+            'environment' => $environment,
+            'messages' => $helper->get_messages(),
+        ];
+    }
+}

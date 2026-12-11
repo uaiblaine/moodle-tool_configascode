@@ -55,5 +55,6 @@ return new class extends phpunit_coverage_info {
       'settings.php',
       'cli/acceptenvironment.php',
       'cli/convertpresets.php',
+      'export.php',
     ];
 };
