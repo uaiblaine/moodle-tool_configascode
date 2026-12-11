@@ -77,22 +77,22 @@
         <button type="button" class="tool_configascode-counter" data-action="counter" data-counter="initial" aria-pressed="false">
             <span class="tool_configascode-swatch tool_configascode-swatch-initial"></span>
             <strong data-region="count-initial">0</strong>
-            <span>{{#str}} export_counter_initial, tool_configascode {{/str}}</span>
+            <span class="tool_configascode-counterlabel">{{#str}} export_counter_initial, tool_configascode {{/str}}</span>
         </button>
         <button type="button" class="tool_configascode-counter" data-action="counter" data-counter="forced" aria-pressed="false">
             <span class="tool_configascode-swatch tool_configascode-swatch-forced"></span>
             <strong data-region="count-forced">0</strong>
-            <span>{{#str}} export_counter_forced, tool_configascode {{/str}}</span>
+            <span class="tool_configascode-counterlabel">{{#str}} export_counter_forced, tool_configascode {{/str}}</span>
         </button>
         <button type="button" class="tool_configascode-counter" data-action="counter" data-counter="leaveout" aria-pressed="false">
             <span class="tool_configascode-swatch tool_configascode-swatch-leaveout"></span>
             <strong data-region="count-leaveout">0</strong>
-            <span>{{#str}} export_counter_leaveout, tool_configascode {{/str}}</span>
+            <span class="tool_configascode-counterlabel">{{#str}} export_counter_leaveout, tool_configascode {{/str}}</span>
         </button>
         <button type="button" class="tool_configascode-counter" data-action="counter" data-counter="locked" aria-pressed="false">
             <span class="tool_configascode-swatch tool_configascode-swatch-locked"></span>
             <strong data-region="count-locked">0</strong>
-            <span>{{#str}} export_counter_locked, tool_configascode {{/str}}</span>
+            <span class="tool_configascode-counterlabel">{{#str}} export_counter_locked, tool_configascode {{/str}}</span>
         </button>
     </div>
 
@@ -108,7 +108,7 @@
             {{/categories}}
         </select>
         <div class="btn-group" role="group" aria-label="{{#str}} export_view, tool_configascode {{/str}}">
-            <button type="button" class="btn btn-outline-secondary" data-action="view" data-view="changed" aria-pressed="true">{{#str}} export_view_changed, tool_configascode {{/str}}</button>
+            <button type="button" class="btn btn-outline-secondary active" data-action="view" data-view="changed" aria-pressed="true">{{#str}} export_view_changed, tool_configascode {{/str}}</button>
             <button type="button" class="btn btn-outline-secondary" data-action="view" data-view="all" aria-pressed="false">{{#str}} export_view_all, tool_configascode {{/str}}</button>
         </div>
         <label class="visually-hidden" for="tool_configascode-choicefilter">{{#str}} export_choicefilter, tool_configascode {{/str}}</label>

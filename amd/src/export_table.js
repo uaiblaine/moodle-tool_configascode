@@ -584,7 +584,10 @@ function renderSummary() {
         button.setAttribute('aria-pressed', String(state.choice === button.dataset.counter));
     });
     root.querySelectorAll('[data-action="view"]').forEach((button) => {
-        button.setAttribute('aria-pressed', String(!state.choice && state.view === button.dataset.view));
+        const pressed = !state.choice && state.view === button.dataset.view;
+        button.setAttribute('aria-pressed', String(pressed));
+        // Bootstrap paints the chosen button of a group by this class, not by aria-pressed.
+        button.classList.toggle('active', pressed);
     });
     region('choicefilter').value = state.choice;
     region('category').value = state.category;

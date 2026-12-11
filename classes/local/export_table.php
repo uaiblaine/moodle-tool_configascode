@@ -436,10 +436,14 @@ final class export_table {
                 $this->leftout[] = presetshelper::refusal_message($entry['refusal'], $entry['plugin'], $entry['name']);
                 continue;
             }
+            $name = $entry['plugin'] . '/' . $entry['name'];
+            if (isset($tree['displayonly'][$name]) && !isset($tree['settings'][$name])) {
+                continue;
+            }
             if ($entry['refusal'] !== null) {
                 $this->leftout[] = presetshelper::refusal_message($entry['refusal'], $entry['plugin'], $entry['name']);
             }
-            $settings[$entry['plugin'] . '/' . $entry['name']] = $entry;
+            $settings[$name] = $entry;
         }
         $this->themes = array_values(array_unique($this->themes));
 
@@ -705,7 +709,7 @@ final class export_table {
     private function admin_tree(): array {
         global $CFG;
         require_once($CFG->libdir . '/adminlib.php');
-        $tree = ['sections' => [], 'settings' => []];
+        $tree = ['sections' => [], 'settings' => [], 'displayonly' => []];
         if (has_capability('moodle/site:config', \context_system::instance())) {
             self::collect_tree(admin_get_root(false, true)->children, [], $tree);
         }
@@ -738,6 +742,11 @@ final class export_table {
             foreach ($child->settings as $setting) {
                 $plugin = ($setting->plugin === '' || $setting->plugin === null) ? 'none' : $setting->plugin;
                 $key = strtolower($plugin . '/' . $setting->name);
+                // A heading, a description or a list of plugins stores nothing, so there is nothing to export.
+                if ($setting->nosave) {
+                    $tree['displayonly'][$key] = true;
+                    continue;
+                }
                 $tree['settings'][$key] ??= [
                     'label' => (string)$setting->visiblename,
                     'page' => $child->name,

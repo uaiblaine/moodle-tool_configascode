@@ -312,6 +312,22 @@ final class export_table_test extends advanced_testcase {
     }
 
     /**
+     * A heading of the administration stores nothing, so the table does not list it; the setting beside it is listed.
+     */
+    public function test_display_only_elements_are_not_listed(): void {
+        global $CFG;
+        require_once($CFG->libdir . '/adminlib.php');
+        $xml = '<NONE><SETTINGS><ADDITIONALHTML_HEADING>1</ADDITIONALHTML_HEADING><ADDITIONALHTMLHEAD>x</ADDITIONALHTMLHEAD>'
+            . '</SETTINGS></NONE>';
+        $rows = self::rows($this->table($xml)->get_table());
+
+        $settings = admin_get_root(false, true)->locate('additionalhtml')->settings;
+        $this->assertTrue($settings->additionalhtml_heading->nosave);
+        $this->assertArrayHasKey('s:none/additionalhtmlhead', $rows);
+        $this->assertArrayNotHasKey('s:none/additionalhtml_heading', $rows);
+    }
+
+    /**
      * A new export starts from the deployed files: rows take the kind their environment file gives them, differences
      * are flagged, settings only the files know get rows of their own, and a setting of the common file stays out.
      * Building takes the source's value unless the row keeps the file's.
