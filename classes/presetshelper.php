@@ -53,6 +53,9 @@ class presetshelper {
     /** @var ?array Admin setting classes by 'plugin/name', read once from the admin tree. */
     protected ?array $settingclasses = null;
 
+    /** @var array<string, string> The minutes setting of each time of day, by the hour's 'plugin/name', read with the classes. */
+    private array $minutenames = [];
+
     /** Refusal: the plugin name is not one config_plugins can hold. */
     public const REFUSAL_PLUGIN_NAME = 'pluginname';
 
@@ -381,7 +384,9 @@ class presetshelper {
      *
      * Names are lower-cased and '__' in a plugin name becomes '/', as {@see \core_adminpresets\manager::import_preset()}
      * reads them; values are trimmed. A section refused as a whole (an invalid plugin name, this plugin, a theme other
-     * than Boost) is one entry whose 'name' is null, without its settings.
+     * than Boost) is one entry whose 'name' is null, without its settings. A time of day (admin_setting_configtime)
+     * also yields an entry for its minutes, which a preset holds in an attribute of the hour's element; the admin tree
+     * names that attribute, so without the tree there is none.
      *
      * @return array List of entries, each with 'plugin' (string), 'name' (?string), 'value' (string), 'refusal' (?string,
      *     one of the REFUSAL_ constants) and 'review' (string[], REVIEW_ constants), in the preset's order.
@@ -861,7 +866,11 @@ class presetshelper {
                 foreach ($child->settings as $setting) {
                     $plugin = ($setting->plugin === '' || $setting->plugin === null) ? 'none' : $setting->plugin;
                     // Lower-cased as the converter lower-cases the preset's names, so a mixed-case name still finds its class.
-                    $this->settingclasses[strtolower($plugin . '/' . $setting->name)] = get_class($setting);
+                    $key = strtolower($plugin . '/' . $setting->name);
+                    $this->settingclasses[$key] = get_class($setting);
+                    if ($setting instanceof \admin_setting_configtime) {
+                        $this->minutenames[$key] = strtolower($setting->name2);
+                    }
                 }
             }
         }
@@ -1015,14 +1024,46 @@ class presetshelper {
                 continue;
             }
 
+            $named = [];
+            foreach ($settings[0]->children() as $settingname => $settingvalue) {
+                $named[strtolower((string) $settingname)] = true;
+            }
             foreach ($settings[0]->children() as $settingname => $settingvalue) {
                 $setting = strtolower((string) $settingname);
-                $value = trim((string) $settingvalue);
-                $entries[] = ['plugin' => $plugin, 'name' => $setting, 'value' => $value]
-                    + $this->classify($plugin, $setting, $value);
+                $entries[] = $this->classified_entry($plugin, $setting, trim((string) $settingvalue));
+                // The minutes of a time of day, unless the section holds them in an element of their own.
+                $minutes = $this->get_minutes_name($plugin, $setting);
+                if ($minutes !== null && !isset($named[$minutes]) && isset($settingvalue[$minutes])) {
+                    $entries[] = $this->classified_entry($plugin, $minutes, trim((string) $settingvalue[$minutes]));
+                }
             }
         }
         return $entries;
+    }
+
+    /**
+     * One entry of {@see self::get_preset_entries()} for a setting.
+     *
+     * @param string $plugin Plugin name, 'none' for core.
+     * @param string $setting Setting name.
+     * @param string $value The whole value.
+     * @return array
+     */
+    private function classified_entry(string $plugin, string $setting, string $value): array {
+        return ['plugin' => $plugin, 'name' => $setting, 'value' => $value] + $this->classify($plugin, $setting, $value);
+    }
+
+    /**
+     * The name of the minutes setting of a time of day, when the admin tree types the setting as one.
+     *
+     * @param string $plugin Plugin name, 'none' for core.
+     * @param string $setting The setting that holds the hour.
+     * @return ?string
+     */
+    private function get_minutes_name(string $plugin, string $setting): ?string {
+        // The names are read with the classes.
+        $this->get_admin_setting_classes();
+        return $this->minutenames[$plugin . '/' . $setting] ?? null;
     }
 
     /**

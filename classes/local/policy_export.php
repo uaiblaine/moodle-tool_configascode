@@ -94,7 +94,7 @@ final class policy_export {
                 if (isset($sensible["{$name}@@{$plugin}"])) {
                     continue;
                 }
-                $writer->full_tag(strtoupper($name), $setting->get_value(), $setting->get_attributes_values() ?: []);
+                $writer->full_tag(strtoupper($name), $setting->get_value(), self::attributes($plugin, $setting));
             }
             $writer->end_tag('SETTINGS');
             $writer->end_tag($tag);
@@ -120,6 +120,32 @@ final class policy_export {
         $writer->end_tag('PRESET');
         $writer->stop();
         return [$output->get_allcontents(), 'current-site-settings.xml'];
+    }
+
+    /**
+     * The attributes of a setting's element: core's, except that the minutes of a time of day are the stored ones.
+     *
+     * Core's preset reader ({@see \core_adminpresets\local\setting\adminpresets_admin_setting_configtime}) puts the
+     * default in place of minutes that are no multiple of five, which a policy would then force.
+     *
+     * @param string $plugin Plugin name, 'none' for core.
+     * @param \core_adminpresets\local\setting\adminpresets_setting $setting The setting as core's reader holds it.
+     * @return array Values by attribute name.
+     */
+    private static function attributes(string $plugin, \core_adminpresets\local\setting\adminpresets_setting $setting): array {
+        global $DB;
+        $attributes = $setting->get_attributes_values() ?: [];
+        $data = $setting->get_settingdata();
+        if ($data instanceof \admin_setting_configtime) {
+            // Read from the table, as the hour was.
+            $stored = ($plugin === 'none')
+                ? $DB->get_field('config', 'value', ['name' => $data->name2])
+                : $DB->get_field('config_plugins', 'value', ['plugin' => $plugin, 'name' => $data->name2]);
+            if ($stored !== false) {
+                $attributes[$data->name2] = $stored;
+            }
+        }
+        return $attributes;
     }
 
     /**
