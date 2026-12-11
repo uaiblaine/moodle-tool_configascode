@@ -440,4 +440,67 @@ final class policy_reader_test extends advanced_testcase {
         $this->assertSame(['none/enablebadges'], array_keys($files['env']['entries']));
         $this->assertSame(['none/forcelogin'], array_keys($files['envinitial']['entries']));
     }
+
+    /**
+     * An initial file's arrays are read in the form of the setting they name, with the value the table would hold; a
+     * forced file's arrays are not. An array that is nested, holds anything but literals, is of the wrong form, names a
+     * setting the administration does not list or holds a secret is an unread line, never a value.
+     */
+    public function test_arrays_of_an_initial_file(): void {
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $reader = self::reader([
+            'prod.php' => "<?php\n" . self::GUARD . "\n\$CFG->userfiltersdefault = ['realname'];\n",
+            'prod.initial.php' => implode("\n", [
+                '<?php',
+                "\$defaults['moodle']['userfiltersdefault'] = ['realname', 'username',];",
+                "\$defaults['moodle']['showuseridentity'] = ['email' => 1, 'idnumber' => 0];",
+                "\$defaults['tool_dataprivacy']['privacyrequestexpiry'] = ['v' => 2, 'u' => 86400];",
+                "\$defaults['moodle']['calendar_weekend'] = [];",
+                "\$defaults['moodle']['courserequestnotify'] = [['nested']];",
+                "\$defaults['moodle']['frontpage'] = [FRONTPAGE];",
+                "\$defaults['local_nosuchplugin']['list'] = ['a'];",
+                "\$defaults['moodle']['frontpageloggedin'] = ['https://user:Hunter2@host'];",
+                "\$defaults['moodle']['forcelogin'] = ['1'];",
+                "\$defaults['moodle']['profileroles'] = ['https://user:Hunter2@host' => 0];",
+                '',
+            ]),
+        ]);
+
+        $files = $reader->read('prod')['files'];
+
+        $initial = $files['envinitial'];
+        $this->assertSame(
+            [
+                'none/userfiltersdefault' => 'realname,username',
+                'none/showuseridentity' => 'email',
+                'tool_dataprivacy/privacyrequestexpiry' => '172800',
+                'none/calendar_weekend' => '0',
+            ],
+            array_map(fn(array $entry): string => $entry['value'], $initial['entries'])
+        );
+        $this->assertSame(['v' => 2, 'u' => 86400], $initial['entries']['tool_dataprivacy/privacyrequestexpiry']['php']);
+        $this->assertSame([6, 7, 8, 9, 10, 11], array_keys(self::unread($initial)));
+        $this->assertStringNotContainsString('Hunter2', serialize($files));
+        $this->assertSame([], $files['env']['entries']);
+        $this->assertSame([3 => 'none/userfiltersdefault'], self::unread($files['env']));
+    }
+
+    /**
+     * The entries above the require of the common file are named: that file then overwrites them.
+     */
+    public function test_names_the_entries_the_common_file_overwrites(): void {
+        $reader = self::reader(['prod.initial.php' => implode("\n", [
+            '<?php',
+            "\$defaults['moodle']['forcelogin'] = 1;",
+            "require(__DIR__ . '/common.initial.php');",
+            "\$defaults['moodle']['cachejs'] = 0;",
+            '',
+        ])]);
+
+        $file = $reader->read('prod')['files']['envinitial'];
+
+        $this->assertSame(['none/forcelogin'], $file['beforecommon']);
+        $this->assertSame(['none/forcelogin', 'none/cachejs'], array_keys($file['entries']));
+    }
 }

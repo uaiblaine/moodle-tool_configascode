@@ -26,6 +26,54 @@
 $string['acceptrefused_expected'] = 'Nothing was changed: the expected environment \'{$a->expected}\' was compared with the environment this node resolved, \'{$a->current}\' (from ENV, or the default policy when ENV is not set), and they differ. Check the ENV value of this process (sudo drops it unless it is given on the command line: sudo -u www-data ENV=prod php ...).';
 $string['acceptrefused_noenv'] = 'Nothing was changed: ENV is not set for this process, so it applies the \'{$a}\' policy. sudo drops ENV unless it is given on the command line (sudo -u www-data ENV=prod php ...). If the \'{$a}\' policy is the one intended, run again with --expected-env={$a}.';
 $string['allowlistrefused'] = 'Allowlist enforcement skipped: this node forces the plugin lists in its policy, and the policy synchronisation would refuse it too, so no plugin was changed. {$a}';
+$string['apply_action_change'] = 'Replace';
+$string['apply_action_create'] = 'Add';
+$string['apply_action_forced'] = 'Forced';
+$string['apply_action_invalid'] = 'Value not accepted';
+$string['apply_action_keep'] = 'Keep';
+$string['apply_action_same'] = 'Already set';
+$string['apply_action_unknown'] = 'Not a setting here';
+$string['apply_action_unsupported'] = 'Cannot be initial';
+$string['apply_astext'] = 'The file writes this value as text, which core ignores at install. Export the settings again.';
+$string['apply_col_current'] = 'Current value';
+$string['apply_col_initial'] = 'Initial value';
+$string['apply_col_result'] = 'What happens';
+$string['apply_col_setting'] = 'Setting';
+$string['apply_done'] = 'Settings written: {$a}';
+$string['apply_environment'] = 'Environment: {$a}';
+$string['apply_fullvalue'] = 'Full value';
+$string['apply_group_skip'] = 'Not written ({$a})';
+$string['apply_group_unchanged'] = 'Unchanged ({$a})';
+$string['apply_group_write'] = 'Will be written ({$a})';
+$string['apply_mode'] = 'What to apply';
+$string['apply_mode_missing'] = 'Missing settings only';
+$string['apply_mode_missing_desc'] = 'Writes the initial value where a setting has none, and keeps saved values. As on its settings page, saving a setting may change related ones.';
+$string['apply_mode_reset'] = 'Reset';
+$string['apply_mode_reset_desc'] = 'Writes every initial value, replacing what was saved since.';
+$string['apply_nofiles'] = 'No initial settings are deployed for the environment {$a}.';
+$string['apply_nothing'] = 'There is nothing to write in this mode.';
+$string['apply_notkept'] = 'The setting stored another value';
+$string['apply_pending'] = 'Settings that can be written only now: {$a}. Preview again, check them and write.';
+$string['apply_preview'] = 'Show what will happen';
+$string['apply_refusalintro'] = 'This node cannot apply the initial settings.';
+$string['apply_rejected'] = 'These settings reported a problem:';
+$string['apply_rejectedline'] = '{$a->name}: {$a->error}';
+$string['apply_run'] = 'Write settings: {$a}';
+$string['apply_savedthenfailed'] = 'The value was saved, but an error followed: {$a}';
+$string['apply_unreadheading'] = 'Lines of the initial files that are not applied:';
+$string['apply_unreadhelp'] = 'A line is left out when it is not a plain value, or when it names a setting that cannot be exported: a secret, a path, a theme, a bootstrap setting or a setting of this plugin.';
+$string['apply_unreadline'] = '{$a->file}, line {$a->line}: {$a->name}';
+$string['apply_unreadstatement'] = '{$a->file}, line {$a->line}';
+$string['apply_value_empty'] = '(empty)';
+$string['apply_value_hidden'] = 'Not shown (looks like a secret)';
+$string['apply_value_none'] = 'Not set';
+$string['applyinitial'] = 'Apply initial settings';
+$string['applyinitial_intro'] = 'Core reads the initial files only for settings without a value, as at install. Here you apply them to this site, from the files of this node\'s environment. Check the table, then write.';
+$string['applyrefused'] = 'The initial settings were not applied. {$a}';
+$string['applyrefused_changed'] = 'The initial settings were not applied: they are no longer what the preview showed. Check the table again.';
+$string['applyrefused_mode'] = 'Choose what to apply: missing settings only, or reset.';
+$string['applyrefused_unreadfile'] = '{$a} could not be read, so nothing can be applied.';
+$string['applyrefused_unreadstatement'] = '{$a->file}, line {$a->line}, holds a statement that cannot be followed without running it, and it may change any setting.';
 $string['checkconfigascode_check'] = 'Configuration as Code policy check';
 $string['checkconfigascode_currenthash'] = 'Current policy hash';
 $string['checkconfigascode_environment'] = 'Environment';
@@ -58,6 +106,19 @@ Options:
 Example:
 sudo -u www-data ENV=prod /usr/bin/php admin/tool/configascode/cli/acceptenvironment.php --run';
 $string['cli_acceptenvironment_state'] = 'This node applies the \'{$a->current}\' policy. The database was last synchronised from \'{$a->stored}\'.';
+$string['cli_applyinitial_dryrun'] = 'Nothing was written. Run again with --run to apply.';
+$string['cli_applyinitial_help'] = 'Apply the initial settings of this node\'s environment to the installed site.
+
+Without --run, prints what would happen and writes nothing.
+
+Options:
+--mode=missing  Write only the settings that have no value (default).
+--mode=reset    Write every setting the initial files declare.
+--run           Apply.
+-h, --help      Print this help.
+
+Example:
+$ sudo -u www-data env ENV=prod php admin/tool/configascode/cli/applyinitial.php --mode=reset';
 $string['cli_convertpresets_heading'] = 'Convert a site admin preset into a Configuration as Code policy file';
 $string['emptypresetfile'] = 'The preset XML file is empty: {$a}';
 $string['enforce_plugin_allowlist_task'] = 'Enforce plugin allowlist';
@@ -148,6 +209,7 @@ $string['export_loading'] = 'Loading the settings…';
 $string['export_lostbothline'] = 'Line {$a->line}: {$a->name} is also in {$a->file}; the new files keep only one of the two';
 $string['export_lostrefused'] = 'In the deployed {$a}: the new files will not have it.';
 $string['export_lostrefusedline'] = 'Line {$a->line}: {$a->name} (the value in the source cannot be exported)';
+$string['export_lostunsupportedline'] = 'Line {$a->line}: {$a->name} (core cannot take this setting as an initial value)';
 $string['export_newtab'] = 'Opens in a new tab';
 $string['export_nodeployed'] = 'No policy file declares anything for {$a} yet, so every setting starts left out.';
 $string['export_nomatch'] = 'No setting matches these filters.';
@@ -188,6 +250,7 @@ $string['export_selectedhidden'] = '({$a} not listed now)';
 $string['export_selecthint'] = 'Select rows to change them together';
 $string['export_selectrow'] = 'Select {$a}';
 $string['export_selectsection'] = 'Select the listed settings of {$a}';
+$string['export_setting_noinitial'] = 'Core cannot take this setting as an initial value';
 $string['export_showdiffers'] = 'Show them';
 $string['export_shown'] = '{$a->listed} of {$a->total} settings listed';
 $string['export_showselected'] = 'Show selected';

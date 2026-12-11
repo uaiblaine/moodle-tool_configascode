@@ -118,6 +118,44 @@ final class initial_defaults_test extends advanced_testcase {
     }
 
     /**
+     * The array settings of a generated initial file reach the database through core's own install step: a multiple
+     * choice, a duration and a multiple select, none of which core writes when the file holds the stored string.
+     */
+    public function test_generated_array_values_are_applied_by_core(): void {
+        global $ADMIN;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $prod = (new presetshelper('unused.xml'))->render_initial_policy([
+            ['plugin' => 'none', 'name' => 'showuseridentity', 'value' => ['email' => 1, 'idnumber' => 1]],
+            ['plugin' => 'none', 'name' => 'userfiltersdefault', 'value' => ['realname', 'username']],
+            ['plugin' => 'tool_dataprivacy', 'name' => 'privacyrequestexpiry', 'value' => ['v' => 2, 'u' => 86400]],
+        ]);
+        $directory = self::directory(['common.initial.php' => "<?php\n", 'prod.initial.php' => $prod]);
+        putenv('ENV=PROD01');
+        $defaults = tool_configascode_apply_defaults([], false, $directory);
+        $settings = \tool_configascode\local\initial_value::settings(true);
+        $saved = $ADMIN->custom_defaults;
+        $ADMIN->custom_defaults = $defaults;
+        try {
+            $expected = [
+                'none/showuseridentity' => 'email,idnumber',
+                'none/userfiltersdefault' => 'realname,username',
+                'tool_dataprivacy/privacyrequestexpiry' => '172800',
+            ];
+            foreach ($expected as $key => $stored) {
+                [$plugin, $name] = explode('/', $key);
+                $plugin = ($plugin === 'none') ? 'core' : $plugin;
+                unset_config($name, $plugin);
+                $this->assertSame('', $settings[$key]->write_setting($settings[$key]->get_defaultsetting()));
+                $this->assertSame($stored, get_config($plugin, $name), $key);
+                $this->assertNotEmpty($settings[$key]->output_html($settings[$key]->get_setting()));
+            }
+        } finally {
+            $ADMIN->custom_defaults = $saved;
+        }
+    }
+
+    /**
      * Under PHPUnit and Behat nothing is loaded; the control, the same directory with the seam, loads.
      */
     public function test_nothing_loads_on_a_test_site(): void {

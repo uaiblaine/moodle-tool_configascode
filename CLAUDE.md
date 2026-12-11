@@ -80,6 +80,8 @@ lib.php                               tool_configascode_apply_policy(), status c
 policy/common.php, <env>.php          the policies (PHP files under dirroot, deployed with the code)
 classes/helper.php                    ENV normalisation, policy path, testing detection
 classes/policy_sync.php               copies the declared policy values into existing rows; hash, environment, lock
+classes/local/initial_value.php       a setting's value as the table holds it <-> as a custom default takes it
+classes/local/initial_apply.php       applies the initial files to an installed site (applyinitial.php, CLI)
 classes/plugin_allowlist.php          allowlist and denylist enforcement per plugin type
 classes/preset_converter.php, presetshelper.php   Site admin preset XML to a policy file (cli/convertpresets.php)
 classes/task/                         the two scheduled tasks, each switchable by a setting

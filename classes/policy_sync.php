@@ -346,12 +346,13 @@ class policy_sync {
     }
 
     /**
-     * Takes the synchronisation lock, shared by every node through core's lock factory.
+     * The one lock over writing a policy's values to the database: the synchronisation, the acceptance of an
+     * environment and {@see local\initial_apply} take it.
      *
-     * @param int $timeout Seconds to wait.
-     * @return \core\lock\lock|false
+     * @param int $timeout Seconds to wait; 0 not to wait.
+     * @return \core\lock\lock|false False when another process holds it.
      */
-    private static function get_sync_lock(int $timeout): \core\lock\lock|false {
+    public static function get_sync_lock(int $timeout): \core\lock\lock|false {
         $factory = \core\lock\lock_config::get_lock_factory(self::PLUGIN);
         return $factory->get_lock(self::LOCK_RESOURCE, $timeout);
     }

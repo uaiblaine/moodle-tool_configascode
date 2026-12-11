@@ -1,0 +1,2 @@
+# Write settings that appear with the ones written, which no preview showed.
+s~\$after \= self\:\:writes\(\$this\-\>compute\(\$plan\[\x27mode\x27\]\)\[\x27rows\x27\]\)\;~\$after = self::writes(\$this->compute(\$plan[\x27mode\x27])[\x27rows\x27]); foreach (\$after as \$key => \$row) { if (!isset(\$written[\$key]) && \$this->write_one(\$this->settings[\$key], \$row[\x27initial\x27]) === null) { \$written[\$key] = \$row; } }~s;

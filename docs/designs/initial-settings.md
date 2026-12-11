@@ -1,6 +1,6 @@
 # Initial settings beside forced policies (proposal, 2026-12-10)
 
-Status (2026-12-11, version 2026121002): **I1 and I3 are built, I2 is not.** "As built" notes under each
+Status (2026-12-11, version 2026121100): **I1, I2 and I3 are built, I4 is not.** "As built" notes under each
 step say where the code differs from the proposal. Decisions asked of the owner are in the last section.
 
 ## The question
@@ -92,6 +92,12 @@ As built:
 - An environment name never resolves to an initial file: a normalised name has no dot (`prod.initial` is
   the built-in `prod`, `qa.initial` is refused by the page and the CLI).
 - Not built: the status check rows (fallback environment, forced and initial overlap).
+- Fixed in 2026121100: core hands a custom default to the setting's own `write_setting()` and `output_html()`,
+  so a multiple choice, a duration, a file size, the weekend and the front page lists need the array their form
+  posts. Given the stored string, core wrote nothing and a multiple select's page threw a TypeError.
+  `classes/local/initial_value.php` converts both ways, and a test walks every setting of the administration.
+  A time of day, a grade aggregation, the emoticons and a non-empty list of users with a capability cannot be
+  expressed as one custom default and are not offered as initial.
 
 ### I2. Applying the initial values to a site that already exists
 
@@ -114,6 +120,31 @@ forced value with extra steps.
 - Secrets, bootstrap keys and path settings are refused exactly as the synchronisation and the
   converter refuse them: the same predicates (`policy_sync::is_secret_name()`,
   `helper::is_bootstrap_name()`, the converter's path rules), one rule function called by both doors.
+
+As built (`classes/local/initial_apply.php`, the one engine of `applyinitial.php` and `cli/applyinitial.php`):
+
+- The refusals are the export's, `presetshelper::classify()`, applied where the file is read
+  (`policy_reader`): a refused line is listed, never applied. `policy_sync::is_secret_name()`, which also
+  skips rows in the synchronisation, is not applied here; it protects a copy from `$CFG`, which this is not.
+- Writes go through each setting's `write_setting()`, not `set_config()`: validation, `config_log` and the
+  updated callback come with it, and the value is read back. A value a setting would drop or store in part (a
+  value that is no choice, one item of a multiple select) is not written at all.
+- "Missing" is core's own test, `get_setting() === null`, not the absence of a row: the front page's name
+  lives in the course table.
+- Only settings the administration lists are written; those `config.php` or the forced policy holds are left.
+- The environment is asked before the lock and again under it; the preview's hash makes a posted run refuse a
+  plan that changed, on another node or by another administrator.
+- Because it follows the synchronisation's rules, a site that uses only `local/defaults.php`, without
+  `applypolicy.php` in `config.php`, cannot apply.
+- One pass: only what the preview showed is written. Core's install loops to catch settings that appear with
+  the ones it wrote; here they wait for the next preview, since they were never shown and the export's rules
+  could not judge them before the administration listed them.
+- A statement that can change more than the one setting it assigns stops the whole run: what it leaves behind
+  cannot be known without running it. A line that cannot be read but only assigns `$defaults[x][y]` drops that
+  setting alone.
+- A `require_once` of the common initial file does nothing, as at run time: core's loader has included it. A
+  `require` runs it again and overwrites what stands above, including with values that cannot be read.
+- Plugins' enabled state is not applied (owner, 2026-12-11: settings only).
 
 ### I3. Producing the initial file
 
@@ -194,7 +225,7 @@ hook. Only the settings around the page are settings, and they belong to I1: `en
 | Step | Contents | Tier |
 |---|---|---|
 | I1 (built, without the status check rows) | `applydefaults.php`, `policy/*.initial.php` stubs, helper for the path, status check rows, README | 2 (no SQL, no install.xml), tests through `admin_setting::get_defaultsetting()` and `admin_apply_default_settings()` on a tree built with the include |
-| I2 (not built) | command and page, two modes, lock, `config_log`, refusals | 3 (writes configuration, capabilities), `secure-by-design` first |
+| I2 (built) | command and page, two modes, lock, `config_log`, refusals | 3 (writes configuration, capabilities), `secure-by-design` first |
 | I3 (built on the page, per setting; no CLI option) | converter output mode, page choice | 2 |
 | I4 (not built) | dashboard file, install step, apply and export of the default pages, refusals of non-portable block settings | 3 (writes block instances, an install step), `secure-by-design` first |
 
@@ -205,7 +236,7 @@ No table is needed: the stored values are core's rows, and the record of each ap
 
 1. Decided (owner, 2026-12-10): no "unchanged only" mode, comparing with core's own default.
 2. Decided (owner, 2026-12-10): no reset of a single setting; a reset covers the whole file.
-3. Open: should the allowlist and denylist get an initial counterpart (plugins enabled or disabled at
+3. Open (kept out of I2, owner 2026-12-11): should the allowlist and denylist get an initial counterpart (plugins enabled or disabled at
    birth, or by the apply command, and editable afterwards, with no hourly enforcement), or stay
    forced only? Core keeps most plugins' enabled state outside the settings (`modules.visible`,
    `filter_active`, ...), so `local/defaults.php` cannot carry it: it would be the apply command of I2

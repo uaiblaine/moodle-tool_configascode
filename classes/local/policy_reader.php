@@ -31,8 +31,9 @@ use tool_configascode\presetshelper;
  * Understood exactly: in a forced file `$CFG->name = literal;`, `$CFG->forced_plugin_settings['p']['n'] = literal;`
  * and the converter's denylist block; in an initial file `$defaults['p']['n'] = literal;` ('moodle' for core); in
  * both the guard and the require of the layer's common file. A literal is a string without interpolation or escape
- * sequences other than single quotes' own, a decimal integer or float with an optional minus, true, false or null.
- * Anything else is an unread line: its line number and, when the left-hand side can be told, the setting name, never
+ * sequences other than single quotes' own, a decimal integer or float with an optional minus, true, false or null;
+ * and in an initial file also a short array of those, one level deep, in the form {@see initial_value} knows for the
+ * setting. Anything else is an unread line: its line number and, when the left-hand side can be told, the setting name, never
  * its value. An assignment {@see presetshelper::classify()} refuses (a secret, a theme, this plugin, a bootstrap key,
  * a path) is unread too, so its value never leaves this class.
  *
@@ -61,6 +62,13 @@ class policy_reader {
     private const DENYLIST_IMPLODE = "\$CFG -> forced_plugin_settings [ 'tool_configascode' ] [ 'plugindenylist' ] = "
         . "implode ( \"\\n\" , \$denylist ) ;";
 
+    /** Tokens by which an expression changes something besides its value. */
+    private const EFFECT_TOKENS = [
+        '=', '$', T_PLUS_EQUAL, T_MINUS_EQUAL, T_MUL_EQUAL, T_DIV_EQUAL, T_CONCAT_EQUAL, T_MOD_EQUAL, T_AND_EQUAL,
+        T_OR_EQUAL, T_XOR_EQUAL, T_SL_EQUAL, T_SR_EQUAL, T_POW_EQUAL, T_COALESCE_EQUAL, T_INC, T_DEC, T_INCLUDE,
+        T_INCLUDE_ONCE, T_REQUIRE, T_REQUIRE_ONCE, T_EVAL,
+    ];
+
     /** Moodle's own guard, which stops nothing in an initial file: core includes it after defining the constant. */
     private const MOODLE_GUARDS = [
         "defined ( 'MOODLE_INTERNAL' ) || die ( ) ;",
@@ -82,6 +90,9 @@ class policy_reader {
     /** @var presetshelper The rules every read assignment goes through. */
     protected presetshelper $rules;
 
+    /** @var ?array The admin settings by 'plugin/name', once an array needed them. */
+    private ?array $settings = null;
+
     /**
      * A reader that judges every assignment with the given rules.
      *
@@ -93,6 +104,20 @@ class policy_reader {
     }
 
     /**
+     * A reader of the same files that keeps nothing read before: what is saved adds settings, which say what an array
+     * means.
+     *
+     * @param presetshelper $rules Rules built now.
+     * @return static
+     */
+    public function fresh(presetshelper $rules): static {
+        $copy = clone $this;
+        $copy->rules = $rules;
+        $copy->settings = null;
+        return $copy;
+    }
+
+    /**
      * Reads the four files of an environment: its forced file, common.php, its initial file and common.initial.php.
      *
      * @param string $environment The environment name, validated as the export page validates it.
@@ -100,9 +125,11 @@ class policy_reader {
      *     and 'commoninitial', each an array with 'file' (base name), 'layer' (a LAYER_ constant), 'exists' (bool),
      *     'entries' (by 'plugin/name', each with 'plugin' ('none' for core), 'name', 'value' (string, as the
      *     configuration table holds it: true '1', false '0', null ''), 'php' (the literal's PHP value) and 'line'),
-     *     'denylist' (line numbers by component; a forced file only), 'haslist' (bool: the file hands this plugin a list
-     *     with the converter's block, an empty one included) and 'unread' (list of 'line', 0 for the whole
-     *     file, and 'name', ?string 'plugin/name').
+     *     'beforecommon' (string[], keys of the entries assigned above the require of the common file, which the
+     *     common file then overwrites), 'denylist' (line numbers by component; a forced file only), 'haslist' (bool: the
+     *     file hands this plugin a list with the converter's block, an empty one included) and 'unread' (list of 'line',
+     *     0 for the whole file, 'name', ?string 'plugin/name', and, for a line of an initial file that was parsed,
+     *     'contained', bool: it can change nothing but that setting).
      * @throws moodle_exception When the environment name is not one a policy can have.
      */
     public function read(string $environment): array {
@@ -144,8 +171,8 @@ class policy_reader {
      * @return array One file of {@see self::read()}'s result.
      */
     private function read_file(string $filename, string $layer, ?string $commonfile): array {
-        $result = ['file' => $filename, 'layer' => $layer, 'exists' => false, 'entries' => [], 'denylist' => [], 'haslist' => false,
-            'unread' => []];
+        $result = ['file' => $filename, 'layer' => $layer, 'exists' => false, 'entries' => [], 'beforecommon' => [],
+            'denylist' => [], 'haslist' => false, 'unread' => []];
         $directory = realpath($this->policy_directory());
         $path = $this->policy_directory() . '/' . $filename;
         if ($directory === false || !is_file($path)) {
@@ -330,7 +357,14 @@ class policy_reader {
         $texts = array_column($statement, 1);
         $joined = implode(' ', $texts);
 
-        if ($joined === self::GUARD || ($commonfile !== null && in_array($joined, self::common_requires($commonfile), true))) {
+        if ($joined === self::GUARD || ($layer === self::LAYER_INITIAL && in_array($joined, self::MOODLE_GUARDS, true))) {
+            return;
+        }
+        if ($commonfile !== null && in_array($joined, self::common_requires($commonfile), true)) {
+            // Core's loader has included the common initial file already, so a require_once of it does nothing.
+            if ($layer !== self::LAYER_INITIAL || $texts[0] !== 'require_once') {
+                $result['beforecommon'] = array_keys($result['entries']);
+            }
             return;
         }
         if ($layer === self::LAYER_FORCED && $this->read_denylist_statement($statement, $denylist, $result)) {
@@ -340,10 +374,14 @@ class policy_reader {
         [$target, $length] = self::assignment_target($statement);
         $entry = null;
         if ($target !== null && $target['layer'] === $layer && count($statement) > $length) {
-            $entry = $this->read_value(array_slice($statement, $length), $target['plugin'], $target['name']);
+            $entry = $this->read_value(array_slice($statement, $length), $layer, $target['plugin'], $target['name']);
         }
         if ($entry === null) {
-            $result['unread'][] = ['line' => $line, 'name' => self::shown_name($statement, $target)];
+            $unread = ['line' => $line, 'name' => self::shown_name($statement, $target)];
+            if ($layer === self::LAYER_INITIAL) {
+                $unread['contained'] = self::changes_only_its_target($statement);
+            }
+            $result['unread'][] = $unread;
             return;
         }
         $entry['line'] = $line;
@@ -439,6 +477,30 @@ class policy_reader {
     }
 
     /**
+     * Whether a statement of an initial file can change nothing but the setting it assigns: $defaults['x']['y'] =
+     * followed by an expression with no further assignment, increment, include, eval, variable variable or use of
+     * $defaults.
+     *
+     * @param array $statement Tokens of one statement.
+     * @return bool
+     */
+    private static function changes_only_its_target(array $statement): bool {
+        if ($statement[0][1] !== '$defaults') {
+            return false;
+        }
+        [$plugin, , $end] = self::two_subscripts($statement, 1);
+        if ($plugin === null || ($statement[$end][1] ?? null) !== '=') {
+            return false;
+        }
+        foreach (array_slice($statement, $end + 1) as [$id, $text]) {
+            if ($text === '$defaults' || in_array($id, self::EFFECT_TOKENS, true)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
      * Two string subscripts, `['p']['n']`, from a position of a statement.
      *
      * @param array $statement Tokens of the statement.
@@ -465,29 +527,97 @@ class policy_reader {
     /**
      * Reads the right-hand side of an assignment: one literal and ';', which the rules do not refuse.
      *
+     * An array is judged by its keys and values together, and read only when it is the form of the setting it names.
+     *
      * @param array $tokens Tokens after '='.
+     * @param string $layer A LAYER_ constant.
      * @param string $plugin Plugin name, 'none' for core.
      * @param string $name Setting name.
      * @return ?array The entry ('plugin', 'name', 'value', 'php'), or null when the line is unread.
      */
-    private function read_value(array $tokens, string $plugin, string $name): ?array {
+    private function read_value(array $tokens, string $layer, string $plugin, string $name): ?array {
         if (end($tokens)[1] !== ';') {
             return null;
         }
-        $literal = self::literal(array_slice($tokens, 0, -1));
+        $expression = array_slice($tokens, 0, -1);
+        $literal = self::literal($expression)
+            ?? (($layer === self::LAYER_INITIAL) ? self::array_literal($expression) : null);
         if ($literal === null) {
             return null;
         }
         [$php] = $literal;
-        $value = match (true) {
-            $php === true => '1',
-            $php === false => '0',
-            default => (string)$php,
-        };
-        if ($this->rules->classify($plugin, $name, $value)['refusal'] !== null) {
+        $judged = is_array($php) ? implode(',', array_merge(array_keys($php), array_values($php)))
+            : initial_value::to_stored(null, $php);
+        if ($this->rules->classify($plugin, $name, $judged)['refusal'] !== null) {
+            return null;
+        }
+        $value = is_array($php) ? initial_value::to_stored($this->setting($plugin, $name), $php) : $judged;
+        if ($value === null) {
             return null;
         }
         return ['plugin' => $plugin, 'name' => $name, 'value' => $value, 'php' => $php];
+    }
+
+    /**
+     * The admin setting of a name, which says what an array of an initial file means.
+     *
+     * Read once, and only for a holder of moodle/site:config, as {@see presetshelper} reads the tree's classes; for
+     * anyone else there is none and every array is an unread line.
+     *
+     * @param string $plugin Plugin name, 'none' for core.
+     * @param string $name Setting name.
+     * @return ?\admin_setting
+     */
+    private function setting(string $plugin, string $name): ?\admin_setting {
+        $this->settings ??= has_capability('moodle/site:config', \context_system::instance()) ? initial_value::settings() : [];
+        return $this->settings[$plugin . '/' . $name] ?? null;
+    }
+
+    /**
+     * The PHP value of a short array of literals, one level deep: `[]`, `['a', 'b']` or `['a' => 1]`.
+     *
+     * @param array $tokens The tokens of the expression.
+     * @return ?array The array in a one-element array, as literal() returns a value, or null.
+     */
+    private static function array_literal(array $tokens): ?array {
+        $count = count($tokens);
+        if ($count < 2 || $tokens[0][0] !== '[' || $tokens[$count - 1][0] !== ']') {
+            return null;
+        }
+        $items = [[]];
+        foreach (array_slice($tokens, 1, -1) as $token) {
+            if ($token[0] === ',') {
+                $items[] = [];
+            } else {
+                $items[count($items) - 1][] = $token;
+            }
+        }
+        // The empty array, or a trailing comma.
+        if (end($items) === []) {
+            array_pop($items);
+        }
+        $array = [];
+        foreach ($items as $item) {
+            $arrow = array_search(T_DOUBLE_ARROW, array_column($item, 0), true);
+            $key = null;
+            if ($arrow !== false) {
+                $key = self::literal(array_slice($item, 0, $arrow));
+                if ($key === null || !(is_int($key[0]) || is_string($key[0]))) {
+                    return null;
+                }
+                $item = array_slice($item, $arrow + 1);
+            }
+            $value = self::literal($item);
+            if ($value === null || !is_scalar($value[0])) {
+                return null;
+            }
+            if ($key === null) {
+                $array[] = $value[0];
+            } else {
+                $array[$key[0]] = $value[0];
+            }
+        }
+        return [$array];
     }
 
     /**

@@ -653,4 +653,82 @@ final class export_table_test extends advanced_testcase {
         $readable = $this->table($settings, ['common.php' => self::denylist_file('mod_chat')], $plugins);
         $this->assertSame([], $readable->build([$wiki])['replacescommon']);
     }
+
+    /**
+     * The initial file holds each value in the form core reads: an array for a multiple choice and a duration, while the
+     * forced file keeps the stored string. A deployed initial array that says the same is not a change.
+     */
+    public function test_initial_values_take_the_form_core_reads(): void {
+        $settings = '<NONE><SETTINGS><SHOWUSERIDENTITY>email,idnumber</SHOWUSERIDENTITY>'
+            . '<USERFILTERSDEFAULT>realname</USERFILTERSDEFAULT></SETTINGS></NONE>'
+            . '<TOOL_DATAPRIVACY><SETTINGS><PRIVACYREQUESTEXPIRY>604800</PRIVACYREQUESTEXPIRY></SETTINGS></TOOL_DATAPRIVACY>';
+        $table = $this->table($settings, ['prod.initial.php' => implode("\n", [
+            '<?php',
+            "\$defaults['moodle']['showuseridentity'] = ['idnumber' => 1, 'email' => 1];",
+            '',
+        ])]);
+        $choices = [
+            ['key' => 's:none/showuseridentity', 'kind' => 'initial'],
+            ['key' => 's:none/userfiltersdefault', 'kind' => 'initial'],
+            ['key' => 's:tool_dataprivacy/privacyrequestexpiry', 'kind' => 'initial'],
+        ];
+
+        $row = self::rows($table->get_table())['s:none/showuseridentity'];
+        $result = $table->build($choices);
+
+        $this->assertFalse($row['deployed']['differs']);
+        $this->assertStringContainsString(
+            "\$defaults['moodle']['showuseridentity'] = ['email' => 1, 'idnumber' => 1];",
+            $result['initial']['content']
+        );
+        $this->assertStringContainsString(
+            "\$defaults['moodle']['userfiltersdefault'] = ['realname'];",
+            $result['initial']['content']
+        );
+        $this->assertStringContainsString(
+            "\$defaults['tool_dataprivacy']['privacyrequestexpiry'] = ['v' => 1, 'u' => 604800];",
+            $result['initial']['content']
+        );
+
+        $kept = $table->build([['key' => 's:none/showuseridentity', 'kind' => 'forced', 'keep' => true]]);
+        $this->assertStringContainsString("\$CFG->showuseridentity = 'idnumber,email';", $kept['forced']['content']);
+    }
+
+    /**
+     * A setting core cannot take as an initial value is offered forced or left out only, and a deployed initial line of
+     * it is listed as lost; a setting beside it keeps all three.
+     */
+    public function test_a_setting_core_cannot_take_as_initial(): void {
+        $table = $this->table(
+            '<BACKUP><SETTINGS><BACKUP_AUTO_HOUR>2</BACKUP_AUTO_HOUR>'
+                . '<BACKUP_AUTO_ACTIVE>0</BACKUP_AUTO_ACTIVE></SETTINGS></BACKUP>',
+            ['prod.initial.php' => "<?php\n\$defaults['backup']['backup_auto_hour'] = 3;\n"]
+        );
+
+        $view = $table->get_table();
+        $rows = self::rows($view);
+
+        $this->assertSame(['forced', 'leaveout'], $rows['s:backup/backup_auto_hour']['kinds']);
+        $this->assertSame('leaveout', $rows['s:backup/backup_auto_hour']['choice']);
+        $this->assertSame(['initial', 'forced', 'leaveout'], $rows['s:backup/backup_auto_active']['kinds']);
+        $this->assertSame(
+            [['line' => 2, 'name' => 'backup/backup_auto_hour', 'reason' => export_table::LOST_UNSUPPORTED]],
+            $view['lost']['envinitial']
+        );
+        [$error] = self::try_build($table, [['key' => 's:backup/backup_auto_hour', 'kind' => 'initial']]);
+        $this->assertSame('export_invalidchoice', $error);
+    }
+
+    /**
+     * A duration or a multiple choice holding core's default is not marked as changed.
+     */
+    public function test_an_array_default_is_compared_as_stored(): void {
+        $table = $this->table('<TOOL_DATAPRIVACY><SETTINGS><PRIVACYREQUESTEXPIRY>604800</PRIVACYREQUESTEXPIRY>'
+            . '</SETTINGS></TOOL_DATAPRIVACY>');
+
+        $row = self::rows($table->get_table())['s:tool_dataprivacy/privacyrequestexpiry'];
+
+        $this->assertSame('604800', $row['default']['text']);
+        $this->assertFalse($row['changed']);
+    }
 }
