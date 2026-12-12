@@ -251,7 +251,7 @@ php public/admin/tool/configascode/cli/convertpresets.php \
 
 A time of day is two settings (`backup/backup_auto_hour` and `backup_auto_minute`): both are converted. On the export page they are two rows, each marked on its own, and neither can be initial.
 
-The marks beside a setting are settings of their own too: **Locked** (`backup/backup_general_users_locked`), **Advanced** (`_adv`), **Required**, **Enabled** and the **Force** mark of the grade aggregation settings (`_flag`). They are converted with their setting. On the export page each is a row marked on its own, and none can be initial, since Moodle takes a mark's default from the code.
+The marks beside a setting are settings of their own too: **Locked** (`backup/backup_general_users_locked`), **Advanced** (`_adv`), **Required**, **Enabled** and the **Force** mark of the grade aggregation settings (`_flag`). They are converted with their setting. On the export page each is a row marked on its own, listed under its setting ("Changed or marked" shows the two together: a mark whenever its setting is shown, and a setting whenever one of its marks is changed or marked), and none can be initial, since Moodle takes a mark's default from the code.
 
 - Moodle's presets carry only some marks. The export of the current site settings reads all of them from the database; a stored preset or an uploaded file holds only those it was saved with, which leaves out a list's **Locked** and the marks of the quiz and assignment defaults.
 - The export of the current site settings leaves a setting on Moodle's list of sensitive settings out with its marks. Elsewhere a mark is judged by its own name: it holds no secret, so a password's **Advanced** or **Locked** can be forced though the password cannot.

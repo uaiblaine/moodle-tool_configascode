@@ -3,6 +3,15 @@
 All notable changes to this fork are documented in this file. Upstream's changes are in
 [martinholden/moodle-tool_configascode](https://github.com/martinholden/moodle-tool_configascode).
 
+## [2026121105] - 2026-12-12 (fork 1.0.1+uai.11)
+
+### Changed
+
+- The export table lists a setting and the flags stored beside it (locked, advanced, the grade aggregation's own
+  flag, the minutes of a time) together: under "Changed or marked" a flag is shown whenever its setting is, set in
+  under it, and a changed or marked flag brings its setting into the list. Before, a flag at its default was hidden
+  beside a changed setting, and a changed flag was listed without its setting.
+
 ## [2026121104] - 2026-12-11 (fork 1.0.1+uai.10)
 
 ### Fixed

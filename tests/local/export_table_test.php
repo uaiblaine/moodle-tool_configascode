@@ -950,6 +950,31 @@ final class export_table_test extends advanced_testcase {
     }
 
     /**
+     * A flag's row names the row of the setting it is stored beside and follows it, so the page lists the two together;
+     * a flag listed in another section than its setting (only the deployed file declares it) names none.
+     */
+    public function test_a_flag_row_names_its_setting(): void {
+        $table = $this->table(
+            '<BACKUP><SETTINGS><BACKUP_GENERAL_USERS backup_general_users_locked="1">0</BACKUP_GENERAL_USERS>'
+            . '<BACKUP_GENERAL_ANONYMIZE>0</BACKUP_GENERAL_ANONYMIZE></SETTINGS></BACKUP>',
+            ['prod.php' => "<?php\n\$CFG->forced_plugin_settings['backup']['backup_general_anonymize_locked'] = 1;\n"]
+        );
+
+        $view = $table->get_table();
+        $rows = self::rows($view);
+
+        $this->assertSame('s:backup/backup_general_users', $rows['s:backup/backup_general_users_locked']['owner']);
+        $this->assertNull($rows['s:backup/backup_general_users']['owner']);
+        $keys = array_keys($rows);
+        $at = array_search('s:backup/backup_general_users', $keys, true);
+        $this->assertSame('s:backup/backup_general_users_locked', $keys[$at + 1]);
+        // Its setting is a row too, in a section of its own.
+        $this->assertSame('fileonly', $rows['s:backup/backup_general_anonymize_locked']['section']);
+        $this->assertNotSame('fileonly', $rows['s:backup/backup_general_anonymize']['section']);
+        $this->assertNull($rows['s:backup/backup_general_anonymize_locked']['owner']);
+    }
+
+    /**
      * An initial file's line for a flag is listed as one no row can carry: core would never read it.
      */
     public function test_an_initial_line_for_a_flag_is_lost(): void {
