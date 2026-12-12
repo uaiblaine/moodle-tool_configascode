@@ -190,6 +190,12 @@ class presetshelper {
     /** The single-character tokens of a generated initial file: sign, concatenation, calls, statements, assignment, arrays. */
     private const INITIAL_CHARACTERS = ['-', '.', '(', ')', ';', '=', ']', '[', ','];
 
+    /**
+     * The variable of the initial denylist's block, the one variable besides $defaults a generated initial file holds.
+     * {@see \tool_configascode\local\policy_reader::INITIAL_LISTS}
+     */
+    private const INITIAL_DENYLIST_VARIABLE = '$initialdenylist';
+
     /** What a generated initial file must carry exactly once: its docblock, the require of the common file, the guard's die. */
     private const INITIAL_SHAPE = [T_DOC_COMMENT => 1, T_REQUIRE => 1, T_EXIT => 1];
 
@@ -323,18 +329,21 @@ class presetshelper {
     }
 
     /**
-     * The text of an initial file holding exactly the given settings, in core's local/defaults.php format.
+     * The text of an initial file holding exactly the given settings, in core's local/defaults.php format, and the given
+     * initial denylist.
      *
      * Core's settings go under $defaults['moodle'], as admin_setting::get_defaultsetting() reads them; a plugin named
      * 'moodle' would land there too and is refused. Every setting goes through {@see self::classify()} again, as in
-     * {@see self::render_forced_policy()}.
+     * {@see self::render_forced_policy()}. The denylist is the block of a plain variable, `$initialdenylist`, which core's
+     * include of the file leaves alone and the initial lists' task reads as text.
      *
      * @param array $settings List of settings, shaped as render_forced_policy() takes them, except that a value may also
      *     be an array in the form of {@see \tool_configascode\local\initial_value}, one level deep.
+     * @param string[] $denylist Components to disable when the site is installed, each a lower-case frankenstyle name.
      * @return string Initial file PHP content.
-     * @throws moodle_exception When a setting is refused or the generated text fails the token check.
+     * @throws moodle_exception When a setting or a component is refused or the generated text fails the token check.
      */
-    public function render_initial_policy(array $settings): string {
+    public function render_initial_policy(array $settings, array $denylist = []): string {
         $lines = $this->build_initial_header();
         foreach ($settings as $setting) {
             if ($setting['plugin'] === 'moodle') {
@@ -344,6 +353,17 @@ class presetshelper {
             $plugin = ($setting['plugin'] === 'none') ? 'moodle' : $setting['plugin'];
             $lines[] = '$defaults[' . var_export($plugin, true) . '][' . var_export($setting['name'], true) . '] = '
                 . $this->format_literal($setting['value']) . ';';
+        }
+        if ($denylist !== []) {
+            $lines[] = '';
+            $lines[] = '// Plugins disabled when the site is installed, editable afterwards; never enforced.';
+            $lines[] = self::INITIAL_DENYLIST_VARIABLE . ' = [];';
+            foreach ($denylist as $component) {
+                if (!is_string($component) || preg_match(self::COMPONENT_PATTERN, $component) !== 1) {
+                    throw new moodle_exception('invalidgeneratedpolicy', 'tool_configascode', '', null, 'denylist');
+                }
+                $lines[] = self::INITIAL_DENYLIST_VARIABLE . '[] = ' . var_export($component, true) . ';';
+            }
         }
         $lines[] = '';
         $lines[] = '// phpcs:enable';
@@ -612,9 +632,9 @@ class presetshelper {
      *
      * The initial file's own allowlist: the text must parse, open PHP once at its start and never leave it, carry one
      * docblock, one require (of the common initial file), one die (the guard's), the identifiers of
-     * INITIAL_IDENTIFIERS, the variable $defaults, an assignment only after a subscript, a square bracket only after
-     * $defaults, another subscript or '=' (an array value), and a bracket that opens a call only after defined, die or
-     * require.
+     * INITIAL_IDENTIFIERS, the variables $defaults and $initialdenylist, an assignment only after a subscript or after
+     * $initialdenylist (the start of its block), a square bracket only after a variable, another subscript or '=' (an
+     * array value), and a bracket that opens a call only after defined, die or require.
      *
      * @param string $source Generated initial file source.
      * @return void
@@ -645,7 +665,11 @@ class presetshelper {
                 $counts[$id]++;
             }
             if (!in_array($id, [T_WHITESPACE, T_COMMENT, T_DOC_COMMENT], true)) {
-                $previous = ($id === T_STRING) ? strtolower($text) : $id;
+                $previous = match (true) {
+                    $id === T_STRING => strtolower($text),
+                    $id === T_VARIABLE && $text === self::INITIAL_DENYLIST_VARIABLE => $text,
+                    default => $id,
+                };
             }
         }
         if ($counts !== self::INITIAL_SHAPE) {
@@ -660,22 +684,22 @@ class presetshelper {
      * @param string $text Token text.
      * @param int $index Position of the token in the text.
      * @param int|string|null $previous The previous token that is not whitespace or a comment: its id, the
-     *     lower-cased text of a name, or the character; null at the start.
+     *     lower-cased text of a name, the text of $initialdenylist, or the character; null at the start.
      * @return bool
      */
     private function is_allowed_initial_token(int|string $id, string $text, int $index, int|string|null $previous): bool {
         if (is_string($id)) {
             return in_array($id, self::INITIAL_CHARACTERS, true) && match ($id) {
                 '(' => in_array($previous, ['defined', T_EXIT, T_REQUIRE], true),
-                '[' => in_array($previous, [T_VARIABLE, ']', '='], true),
-                '=' => $previous === ']',
+                '[' => in_array($previous, [T_VARIABLE, self::INITIAL_DENYLIST_VARIABLE, ']', '='], true),
+                '=' => $previous === ']' || $previous === self::INITIAL_DENYLIST_VARIABLE,
                 default => true,
             };
         }
         return match (true) {
             $id === T_OPEN_TAG => $index === 0,
             $id === T_REQUIRE, $id === T_EXIT => true,
-            $id === T_VARIABLE => $text === '$defaults',
+            $id === T_VARIABLE => $text === '$defaults' || $text === self::INITIAL_DENYLIST_VARIABLE,
             $id === T_STRING => in_array(strtolower($text), self::INITIAL_IDENTIFIERS, true),
             default => in_array($id, self::INITIAL_TOKENS, true),
         };

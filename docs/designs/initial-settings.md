@@ -1,6 +1,7 @@
 # Initial settings beside forced policies (proposal, 2026-12-10)
 
-Status (2026-12-11, version 2026121100): **I1, I2 and I3 are built, I4 is not.** "As built" notes under each
+Status (2026-12-11, version 2026121103): **I1, I2 and I3 are built, with the initial plugin lists of decision 3; I4
+is not.** "As built" notes under each
 step say where the code differs from the proposal. Decisions asked of the owner are in the last section.
 
 ## The question
@@ -92,6 +93,32 @@ As built:
 - An environment name never resolves to an initial file: a normalised name has no dot (`prod.initial` is
   the built-in `prod`, `qa.initial` is refused by the page and the CLI).
 - Not built: the status check rows (fallback environment, forced and initial overlap).
+- The initial plugin lists (decision 3, version 2026121103): an initial file may hold `$initialallowlist` and
+  `$initialdenylist`, each a block that mirrors the forced file's denylist block (`$initialdenylist = [];` starts
+  it, one `$initialdenylist[] = 'component';` per entry), with the entries of the `pluginallowlist` and
+  `plugindenylist` settings: the same parsing (`plugin_allowlist::apply_lists()`), wildcards only in the allowlist
+  and never for `auth`, `webservice` or `factor`, the denylist winning. They are plain local variables of the
+  include, never `$CFG`, so core's include through `local/defaults.php` leaves them inert. `policy_reader` reads
+  them as text: an entry counts after its list's start and when it is a quoted component or type wildcard; any
+  other statement of a list's variable is an unread line of that list. `classes/local/initial_plugin_lists.php`
+  combines the two files as the forced lists combine: the environment's file replaces the common file's list when
+  it starts one (an empty one included); a list with an unread line, of a file not read, or beside a statement
+  that may change anything is not applied at all. Where the blocks stand beside the require of the common file does
+  not matter: they are never run.
+- When: `xmldb_tool_configascode_install()` queues the adhoc task `apply_initial_plugins_task`, only while the site
+  itself is installed (`during_initial_install()`): the plugin types installed after `tool` (`cachestore`,
+  `cachelock`, `fileconverter`, `contenttype`, `theme`, `local`, `h5plib`, `paygw`, `smsgateway`, and every subplugin
+  type) do not exist yet, and `install_cli_database()` writes the settings' defaults (`admin_apply_default_settings()`)
+  after every plugin. Core 5.3 dispatches no hook at the end of an install (`upgrade_finished()`, called at
+  `lib/installlib.php:485`, is a plain function). The task runs at the first cron after the install, asks the
+  environment as the synchronisation does, takes the synchronisation's lock, reads the done flag
+  `tool_configascode/initialpluginsapplied` from the table and the environment again under it, applies through the
+  allowlist's engine and sets the flag. A refusal (environment not accepted yet, lock held) ends the run without
+  throwing, says why and queues the next try an hour later: on a new site the environment is usually accepted after
+  the install, and accepting it (`policy_sync::accept_environment()`) moves the waiting run to now, so the lists
+  follow the acceptance at the next cron. A test site applies nothing. An upgrade, and the plugin installed on a running site, queue nothing.
+- Forced wins: where the policy forces either list (`plugin_allowlist::lists_forced_here()`), the initial lists are
+  still applied once, and the hourly task then applies the forced lists.
 - Fixed in 2026121100: core hands a custom default to the setting's own `write_setting()` and `output_html()`,
   so a multiple choice, a duration, a file size, the weekend and the front page lists need the array their form
   posts. Given the stored string, core wrote nothing and a multiple select's page threw a TypeError.
@@ -158,8 +185,11 @@ the environment declare (read statically by `classes/local/policy_reader.php`, n
 come out of one preview. One classification, `presetshelper::classify()`, decides for the CLI converter,
 the page, the reader and both file renderers, and it now also refuses the settings of themes other than
 Boost and settings holding an uploaded file. The generated initial file passes a token allowlist of its
-own. `cli/convertpresets.php` has no initial option yet. A plugin's enabled state has only the forced form
-(decision 3 below is still open).
+own. `cli/convertpresets.php` has no initial option yet. A plugin row takes forced, initial or neither: initial
+writes the initial file's `$initialdenylist` block (the renderer's token allowlist admits that one variable), and the
+reader reads it back as the same choice; a plugin the common initial file disables starts initial where the
+environment's initial file has no list of its own. The export writes no initial allowlist: it is written by hand, and
+the page lists the deployed block's entries among the lines the new file will not have.
 
 ### I4. The initial Dashboard
 
@@ -218,7 +248,16 @@ hook. Only the settings around the page are settings, and they belong to I1: `en
   must carry the same `ENV` and the same `local/defaults.php` line, or two nodes show two "Default"
   values (harmless for the stored values, which live in the shared database, but confusing).
 - Nothing is cached by the plugin: core rebuilds the admin tree per request where it needs it.
-- I2 writes to the shared database under a core lock, on any node; cron does nothing for this layer.
+- I2 writes to the shared database under a core lock, on any node; cron does nothing for the settings of this
+  layer.
+- The initial plugin lists: the adhoc task row and the done flag `tool_configascode/initialpluginsapplied` are in the
+  shared database. A cold node or a fresh cron container runs the task like any other: it includes the policy
+  through `config.php`, asks the accepted environment, takes the synchronisation's core lock (shared by every node),
+  reads the flag from the table under it (never a cached copy) and applies or ends. A second run, on any node, finds
+  the flag and costs a query. Nothing node-local decides anything. The run that reads the files sets the flag
+  whatever they hold: lists, none, or a list blocked by a line it cannot read (reported in the task's log). The
+  lists are a property of the deployed code, the same on every node, so a node whose files differ (a deploy half
+  done at the first cron) is out of the promise; a list fixed after that run is applied by hand.
 
 ## Cost and tiers
 
@@ -236,11 +275,13 @@ No table is needed: the stored values are core's rows, and the record of each ap
 
 1. Decided (owner, 2026-12-10): no "unchanged only" mode, comparing with core's own default.
 2. Decided (owner, 2026-12-10): no reset of a single setting; a reset covers the whole file.
-3. Open (kept out of I2, owner 2026-12-11): should the allowlist and denylist get an initial counterpart (plugins enabled or disabled at
-   birth, or by the apply command, and editable afterwards, with no hourly enforcement), or stay
-   forced only? Core keeps most plugins' enabled state outside the settings (`modules.visible`,
-   `filter_active`, ...), so `local/defaults.php` cannot carry it: it would be the apply command of I2
-   calling the same `plugininfo` enable and disable code the hourly task calls, once.
+3. Decided (owner, 2026-12-11): "if the policy file defines them, they must already be applied at install". The
+   allowlist and denylist get an initial counterpart in the initial files, applied once when the site is installed
+   (the first cron after it), editable afterwards, with no hourly enforcement; the forced lists keep their hourly
+   task and win where both exist. The apply command and page of I2 stay settings only. Core keeps most plugins'
+   enabled state outside the settings (`modules.visible`, `filter_active`, ...), so `local/defaults.php` cannot
+   carry it: the lists go through the same `plugininfo` enable and disable code the hourly task calls, once. As
+   built: I1 and I3 above.
 4. Decided (owner, 2026-12-10): the default Dashboard and My courses page get an initial counterpart,
    designed in I4: a file of blocks per environment applied at install, by the apply command in the same
    two modes, and produced by the export page; resetting every user's own Dashboard stays a separate,

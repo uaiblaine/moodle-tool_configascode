@@ -49,5 +49,12 @@ function xmldb_tool_configascode_install() {
         set_config('plugindenylist', '', 'tool_configascode');
     }
 
+    // The initial plugin lists are applied once, at the first cron after the site's install: plugin types installed
+    // after this tool do not exist yet. Only a site being installed: this plugin installed on a running site has no
+    // initial lists to apply.
+    if (during_initial_install()) {
+        \core\task\manager::queue_adhoc_task(new \tool_configascode\task\apply_initial_plugins_task(), true);
+    }
+
     return true;
 }

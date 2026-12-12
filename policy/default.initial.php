@@ -40,4 +40,16 @@ require(__DIR__ . '/common.initial.php');
 // Example:
 // $defaults['mod_lesson']['maxanswers'] = 2;
 
+// Plugins enabled or disabled once, at the first cron after the site is installed, and editable afterwards (never
+// enforced; the forced lists of the policy, and their hourly task, win where both are set). The entries and their
+// checks are those of the pluginallowlist and plugindenylist settings: a type named in the allowlist is managed whole,
+// 'type_*' enables every plugin of a type (never auth_*, webservice_* or factor_*), and the denylist wins.
+// An environment's file that starts a list replaces the common file's list; an empty list included.
+// A list with a line that cannot be read as below is not applied at all.
+// Example:
+// $initialallowlist = [];
+// $initialallowlist[] = 'mod_*';
+// $initialdenylist = [];
+// $initialdenylist[] = 'mod_lti';
+
 // phpcs:enable

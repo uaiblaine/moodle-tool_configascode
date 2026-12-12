@@ -3,6 +3,22 @@
 All notable changes to this fork are documented in this file. Upstream's changes are in
 [martinholden/moodle-tool_configascode](https://github.com/martinholden/moodle-tool_configascode).
 
+## [2026121103] - 2026-12-11 (fork 1.0.1+uai.9)
+
+### Added
+
+- Initial plugin lists. An initial file (`policy/common.initial.php`, `policy/<environment>.initial.php`) can hold
+  `$initialallowlist` and `$initialdenylist`, with the entries and protections of the allowlist and denylist
+  settings. They are applied once, by the new adhoc task "Apply the initial plugin lists" that installing the site
+  queues, at the first cron after the install once the environment is accepted (accepting it brings a waiting run
+  forward to the next cron), and stay editable afterwards:
+  nothing enforces them. An environment's list replaces the common file's; a list with a line that cannot be read
+  is not applied. Where the policy forces the lists, the initial ones are still applied once and the forced ones
+  win afterwards. The export page offers **Initial** on plugin rows and writes the initial denylist;
+  the initial allowlist stays hand-written, and the page lists a deployed one among the lines to copy.
+- The plugin allowlist's enabling and disabling is one engine, `plugin_allowlist::apply_lists()`, for the hourly
+  task and the initial lists.
+
 ## [2026121102] - 2026-12-11 (fork 1.0.1+uai.8)
 
 ### Fixed

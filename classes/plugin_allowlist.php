@@ -116,10 +116,26 @@ class plugin_allowlist {
      * @return array<string, int> Counts of changed, skipped and invalid entries.
      */
     public static function enforce(): array {
-        $rawallowlist = get_config('tool_configascode', self::ALLOWLIST_CONFIG_NAME);
-        [$allowlist, $invalidentries] = self::parse_with_errors((string)$rawallowlist);
-        $rawdenylist = get_config('tool_configascode', self::DENYLIST_CONFIG_NAME);
-        [$denylist, $denyinvalidentries] = self::parse_denylist_with_errors((string)$rawdenylist);
+        return static::apply_lists(
+            (string)get_config('tool_configascode', self::ALLOWLIST_CONFIG_NAME),
+            (string)get_config('tool_configascode', self::DENYLIST_CONFIG_NAME)
+        );
+    }
+
+    /**
+     * Enables and disables plugins from an allowlist and a denylist given as the two settings hold them.
+     *
+     * The one engine of both layers: the hourly task passes the settings ({@see self::enforce()}), the initial lists'
+     * task the lists of the initial files ({@see \tool_configascode\task\apply_initial_plugins_task}). Entries are
+     * parsed and refused the same way, the same components are protected, and the same plugin types are skipped.
+     *
+     * @param string $rawallowlist Newline-delimited allowlist, as the pluginallowlist setting holds it.
+     * @param string $rawdenylist Newline-delimited denylist, as the plugindenylist setting holds it.
+     * @return array<string, int> Counts of changed, skipped and invalid entries.
+     */
+    public static function apply_lists(string $rawallowlist, string $rawdenylist): array {
+        [$allowlist, $invalidentries] = self::parse_with_errors($rawallowlist);
+        [$denylist, $denyinvalidentries] = self::parse_denylist_with_errors($rawdenylist);
         $summary = self::build_summary($invalidentries, $denyinvalidentries);
 
         foreach ($invalidentries as $entry) {

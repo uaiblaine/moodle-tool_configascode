@@ -28,6 +28,9 @@ What an administrator needs to know before installing it:
     the allowlist and takes no wildcards.
 - **Scheduled tasks:** "Synchronise policy database state" every 15 minutes and "Enforce plugin
   allowlist" every hour (Site administration > Server > Tasks > Scheduled tasks).
+- **Adhoc task:** "Apply the initial plugin lists", queued once when the site itself is installed and run at
+  the first cron after it (see [Initial plugin lists](#initial-plugin-lists)); it records when it applied them
+  in `tool_configascode/initialpluginsapplied`, a value of the plugin that is not on the settings page.
 - **Dependencies:** none beyond core.
 - **After installing:** add the `applypolicy.php` include to `config.php`, before the line that
   requires `lib/setup.php` (see [Enable the policy loader](#enable-the-policy-loader)); without it the
@@ -334,10 +337,51 @@ sudo -u www-data env ENV=prod php admin/tool/configascode/cli/applyinitial.php -
   ones, in either mode (enabling the mobile web service also enables web services).
 - The page refuses to write when what it would do is no longer what it showed.
 
+#### Initial plugin lists
+An initial file can also enable and disable plugins when the site is born, with lists that work like the
+allowlist and denylist settings (see "Plugin allowlist and denylist" below) but are applied once and stay editable
+in the administration afterwards: nothing enforces them later.
+
+```php
+$initialallowlist = [];
+$initialallowlist[] = 'mod_*';
+$initialdenylist = [];
+$initialdenylist[] = 'mod_lti';
+```
+
+- The entries, and what is refused, are those of the settings: a type named in the allowlist is managed whole,
+  `type_*` enables every plugin of a type (in the allowlist only, never `auth_*`, `webservice_*` or `factor_*`; a
+  wildcard in the denylist is a line that cannot be read), the denylist wins, and
+  the same plugins are protected (`auth_manual`, `auth_nologin`, an administrator's authentication plugin, an
+  enabled log store, this plugin, the last multi-factor weight). The export page writes the denylist: mark a
+  plugin row **Initial**. Write the allowlist by hand: the export does not carry it into the new file, and lists
+  its lines among those to copy before deploying.
+- `$initialallowlist` and `$initialdenylist` are plain variables: when core includes the file through
+  `local/defaults.php` they change nothing. The plugin reads them as text, never running the file. A list
+  starts at its `= [];` line; each entry is a quoted string on a line of its own after it.
+- An environment's initial file that starts a list replaces the list of `common.initial.php`, an empty list
+  included; otherwise the common file's list applies.
+- A list with a line the plugin cannot read as above (a function call, a variable, an entry before the list
+  starts) is not applied at all, and the task log names the line; the other list is applied. A statement that
+  could change any list (one that names no setting, an `if`, an include) leaves both out.
+- When it is applied: installing the site queues the adhoc task **Apply the initial plugin lists**
+  (`\tool_configascode\task\apply_initial_plugins_task`), because the plugin types installed after this tool
+  (themes, local plugins, cache stores and others) do not exist yet when its install step runs, and Moodle writes
+  the settings' defaults after every plugin. The first cron after the install runs it. It follows the policy
+  synchronisation's rules: it needs `applypolicy.php` in `config.php` and the node's environment accepted
+  (`cli/acceptenvironment.php`); until then, or while another process holds the synchronisation lock, it changes
+  nothing, says why in the task log and tries again an hour later, or at the next cron once
+  `cli/acceptenvironment.php --run` accepts the environment, which brings the waiting run forward. Once it has
+  applied the lists it records the time in `tool_configascode/initialpluginsapplied` and never applies them again. Installing this plugin on a site
+  that already runs, or upgrading it, queues nothing.
+- Where the policy forces `pluginallowlist` or `plugindenylist`, the initial lists are still applied once, and
+  the hourly allowlist task then applies the forced lists, which win.
+- Nothing is applied on a PHPUnit or Behat site.
+
 What the initial layer does not do:
 
-- A plugin's enabled state has no initial form (only the forced denylist), and the initial Dashboard is not
-  covered.
+- The apply page and `cli/applyinitial.php` apply settings only, never the initial plugin lists; the export page
+  writes the initial denylist, not the allowlist. The initial Dashboard is not covered.
 - `cli/convertpresets.php` writes forced policies only; initial files come from the export page.
 - The status check does not report the initial files.
 - A setting both forced and initial takes the forced value.
@@ -463,7 +507,8 @@ $denylist[] = 'mod_scorm';
 $CFG->forced_plugin_settings['tool_configascode']['plugindenylist'] = implode("\n", $denylist);
 ```
 
-Moodle runs the plugin enforcement task hourly.
+Moodle runs the plugin enforcement task hourly. For lists applied once when the site is installed and never
+enforced afterwards, see "Initial plugin lists" above.
 
 ## Notes/Limitations
 - The plugin does not store any personal data.

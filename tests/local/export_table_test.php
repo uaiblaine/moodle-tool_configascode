@@ -197,7 +197,6 @@ final class export_table_test extends advanced_testcase {
         return [
             'unknown kind' => [[['key' => 's:none/forcelogin', 'kind' => 'locked']]],
             'kind of another type' => [[['key' => 's:none/forcelogin', 'kind' => 1]]],
-            'initial on a disabled plugin' => [[['key' => 'd:mod_forum', 'kind' => 'initial']]],
             'keep without a deployed value' => [[['key' => 's:none/forcelogin', 'kind' => 'forced', 'keep' => true]]],
             'keep that is not a boolean' => [[['key' => 's:none/forcelogin', 'kind' => 'forced', 'keep' => 'yes']]],
             'the same key twice' => [[
@@ -372,7 +371,7 @@ final class export_table_test extends advanced_testcase {
         $this->assertSame('notintree', $rows['s:mod_gone/y']['section']);
         $this->assertSame('plugins', $rows['d:mod_forum']['section']);
         $this->assertSame('forced', $rows['d:mod_forum']['choice']);
-        $this->assertSame(['forced', 'leaveout'], $rows['d:mod_forum']['kinds']);
+        $this->assertSame(['initial', 'forced', 'leaveout'], $rows['d:mod_forum']['kinds']);
 
         $choices = [
             ['key' => 's:none/forcelogin', 'kind' => 'forced', 'keep' => false],
@@ -491,6 +490,98 @@ final class export_table_test extends advanced_testcase {
     }
 
     /**
+     * A plugin row offers initial: marked so, it goes to the initial file's denylist block and not to the forced list,
+     * through the initial file's token check; deployed, the two files read back as the same choices, and the initial
+     * plugin lists the task would apply hold exactly that plugin.
+     */
+    public function test_a_plugin_row_goes_to_the_initial_denylist_and_reads_back(): void {
+        $settings = '<NONE><SETTINGS><FORCELOGIN>1</FORCELOGIN></SETTINGS></NONE>';
+        $plugins = '<MOD><FORUM>0</FORUM><WIKI>0</WIKI></MOD>';
+        $table = $this->table($settings, [], $plugins);
+        $this->assertSame(['initial', 'forced', 'leaveout'], self::rows($table->get_table())['d:mod_forum']['kinds']);
+
+        $result = $table->build([
+            ['key' => 'd:mod_forum', 'kind' => 'initial'],
+            ['key' => 'd:mod_wiki', 'kind' => 'forced'],
+            ['key' => 's:none/forcelogin', 'kind' => 'initial'],
+        ]);
+
+        $initial = $result['initial']['content'];
+        $forced = $result['forced']['content'];
+        $this->assertStringContainsString("\$initialdenylist = [];\n\$initialdenylist[] = 'mod_forum';\n", $initial);
+        $this->assertStringNotContainsString('mod_wiki', $initial);
+        $this->assertStringContainsString("\$denylist[] = 'mod_wiki';", $forced);
+        $this->assertStringNotContainsString('mod_forum', $forced);
+        $this->assertSame(
+            ['added' => ['s:none/forcelogin', 'd:mod_forum'], 'changed' => [], 'removed' => []],
+            $result['comparison']['initial']
+        );
+
+        $files = ['prod.initial.php' => $initial, 'prod.php' => $forced];
+        $again = $this->table($settings, $files, $plugins);
+        $rows = self::rows($again->get_table());
+
+        $this->assertSame('initial', $rows['d:mod_forum']['choice']);
+        $this->assertSame('forced', $rows['d:mod_wiki']['choice']);
+        $this->assertSame('initial', $rows['s:none/forcelogin']['choice']);
+        $this->assertSame([], $again->get_table()['deployed']['envinitial']['unread']);
+        $reader = new testable_policy_reader(new presetshelper('unused.xml'));
+        $reader->directory = make_request_directory();
+        file_put_contents($reader->directory . '/prod.initial.php', $initial);
+        $read = $reader->read('prod')['files'];
+        $lists = initial_plugin_lists::resolve($read['commoninitial'], $read['envinitial']);
+        $this->assertSame(['mod_forum'], $lists['denylist']['entries']);
+        $this->assertSame([], $lists['allowlist']['entries']);
+    }
+
+    /**
+     * The plugins the deployed common initial file disables start initial, flagged as in common, while the environment's
+     * initial file sets no list of its own; a new initial list that leaves one out names it as removed. The control: an
+     * empty list of the environment's own replaces the common one, and the row starts left out.
+     */
+    public function test_plugins_the_common_initial_file_disables_start_initial(): void {
+        $common = "<?php\n\$initialdenylist = [];\n\$initialdenylist[] = 'mod_chat';\n";
+        $settings = '<NONE><SETTINGS><FORCELOGIN>1</FORCELOGIN></SETTINGS></NONE>';
+        $table = $this->table($settings, ['common.initial.php' => $common], '<MOD><WIKI>0</WIKI></MOD>');
+
+        $row = self::rows($table->get_table())['d:mod_chat'];
+
+        $this->assertSame('initial', $row['choice']);
+        $this->assertTrue($row['incommon']);
+        $built = $table->build([['key' => 'd:mod_wiki', 'kind' => 'initial']]);
+        $this->assertSame(['d:mod_chat'], $built['comparison']['initial']['removed']);
+
+        $own = $this->table(
+            $settings,
+            ['common.initial.php' => $common, 'prod.initial.php' => "<?php\n\$initialdenylist = [];\n"],
+            '<MOD><WIKI>0</WIKI></MOD>'
+        );
+
+        $this->assertSame('leaveout', self::rows($own->get_table())['d:mod_chat']['choice']);
+        $this->assertSame([], $own->build([['key' => 'd:mod_wiki', 'kind' => 'initial']])['comparison']['initial']['removed']);
+    }
+
+    /**
+     * A plugin both deployed environment files disable starts forced and is flagged as in both; the initial line is
+     * reported as one the new files cannot both keep.
+     */
+    public function test_a_plugin_in_both_lists_starts_forced(): void {
+        $implode = "\$CFG->forced_plugin_settings['tool_configascode']['plugindenylist'] = "
+            . 'implode("' . chr(92) . 'n", $denylist);';
+        $table = $this->table('<NONE><SETTINGS><FORCELOGIN>1</FORCELOGIN></SETTINGS></NONE>', [
+            'prod.php' => implode("\n", ['<?php', '$denylist = [];', "\$denylist[] = 'mod_forum';", $implode, '']),
+            'prod.initial.php' => "<?php\n\$initialdenylist = [];\n\$initialdenylist[] = 'mod_forum';\n",
+        ]);
+
+        $view = $table->get_table();
+        $row = self::rows($view)['d:mod_forum'];
+
+        $this->assertSame('forced', $row['choice']);
+        $this->assertTrue($row['inboth']);
+        $this->assertSame([['line' => 3, 'name' => 'mod_forum', 'reason' => 'both']], $view['lost']['envinitial']);
+    }
+
+    /**
      * A source section named 'moodle' is never offered as initial, which would land among core's own custom defaults
      * and which the renderer refuses; forced is, and core's own section keeps all three.
      */
@@ -539,6 +630,32 @@ final class export_table_test extends advanced_testcase {
         ];
         $this->assertSame($expected, $data['lost']);
         $this->assertSame($expected, $table->build([])['lost']);
+    }
+
+    /**
+     * The entries of the deployed initial allowlist, which no row carries and the new initial file would drop, are listed
+     * as lines to copy by hand; the initial denylist beside them is carried by its rows and not listed.
+     */
+    public function test_the_initial_allowlist_is_listed_as_lines_to_copy(): void {
+        $table = $this->table('<NONE><SETTINGS><FORCELOGIN>1</FORCELOGIN></SETTINGS></NONE>', [
+            'prod.initial.php' => implode("\n", [
+                '<?php',
+                '$initialdenylist = [];',
+                "\$initialdenylist[] = 'mod_wiki';",
+                '$initialallowlist = [];',
+                "\$initialallowlist[] = 'format_topics';",
+                "\$initialallowlist[] = 'format_weeks';",
+                '',
+            ]),
+        ]);
+
+        $expected = [
+            ['line' => 5, 'name' => 'format_topics', 'reason' => export_table::LOST_HANDWRITTEN],
+            ['line' => 6, 'name' => 'format_weeks', 'reason' => export_table::LOST_HANDWRITTEN],
+        ];
+        $this->assertSame($expected, $table->get_table()['lost']['envinitial']);
+        $this->assertSame($expected, $table->build([])['lost']['envinitial']);
+        $this->assertSame('initial', self::rows($table->get_table())['d:mod_wiki']['choice']);
     }
 
     /**

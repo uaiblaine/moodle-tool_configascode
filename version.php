@@ -26,9 +26,9 @@
 defined('MOODLE_INTERNAL') || die();
 
 // The current plugin version (Date: YYYYMMDDXX).
-$plugin->version = 2026121102;
+$plugin->version = 2026121103;
 // The current plugin release, this is human readable version name.
-$plugin->release  = '1.0.1+uai.8';
+$plugin->release  = '1.0.1+uai.9';
 // Requires Moodle 5.3 or later.
 $plugin->requires = 2026100500;
 $plugin->supported = [503, 503];

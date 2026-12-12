@@ -54,7 +54,7 @@ final class export_table {
     /** Section: settings only the deployed environment files declare. */
     public const SECTION_FILE_ONLY = 'fileonly';
 
-    /** Section: plugins disabled by the source or by the deployed denylist. */
+    /** Section: plugins disabled by the source, by a deployed denylist or by a deployed initial denylist. */
     public const SECTION_PLUGINS = 'plugins';
 
     /** Why a deployed line is lost: the source's value of its setting is refused, so no row can carry it. */
@@ -66,8 +66,14 @@ final class export_table {
     /** Why a deployed initial line is lost: core cannot take its setting as an initial value. */
     public const LOST_UNSUPPORTED = 'unsupported';
 
+    /** Why a deployed initial line is lost: the export writes no initial allowlist, which is kept by hand. */
+    public const LOST_HANDWRITTEN = 'handwritten';
+
     /** The setting a list of disabled plugins reaches, as an unread line of the reader names it. */
     private const DENYLIST_SETTING = 'tool_configascode/plugindenylist';
+
+    /** The common file of each environment file's layer, by file id. */
+    private const COMMON_FILES = ['env' => 'common', 'envinitial' => 'commoninitial'];
 
     /** Values longer than this many characters, or on more than one line, are sent as an excerpt. */
     public const LONG_VALUE = 60;
@@ -192,7 +198,7 @@ final class export_table {
      *     file, else an array with 'filename' and 'content'; 'messages' (string[]: review messages of the marked rows,
      *     then what the rules left out of the source), 'review' and 'leftout' (the two parts); 'comparison' ('forced'
      *     and 'initial', each with 'added', 'changed' and 'removed', lists of row keys, against the deployed environment
-     *     file, the forced 'removed' also naming the common file's plugins a new list drops); 'unread' (by file id, the
+     *     file, each 'removed' also naming the plugins of the layer's common file a new list drops); 'unread' (by file id, the
      *     deployed files' unread lines, see {@see policy_reader::read()}); 'lost', see {@see self::lost_lines()};
      *     'replacescommon' (the lines of common.php a new list replaces, see {@see self::unreadable_common_list()}).
      * @throws moodle_exception export_invalidchoice, export_unknownsetting or export_refusedsetting, before any output.
@@ -203,13 +209,18 @@ final class export_table {
         $forced = [];
         $initial = [];
         $denylist = [];
+        $initialdenylist = [];
         $messages = [];
         foreach ($this->rows as $key => $row) {
             if (!isset($marked[$key]) || $marked[$key]['kind'] === self::KIND_LEAVE_OUT) {
                 continue;
             }
             if ($row['type'] === 'plugin') {
-                $denylist[$key] = $row['plugin'];
+                if ($marked[$key]['kind'] === self::KIND_FORCED) {
+                    $denylist[$key] = $row['plugin'];
+                } else {
+                    $initialdenylist[$key] = $row['plugin'];
+                }
                 continue;
             }
             $usefile = $marked[$key]['keep'] || !$row['insource'];
@@ -239,21 +250,25 @@ final class export_table {
         if ($forced || $denylist) {
             $forcedtext = $this->rules->render_forced_policy($strip($forced), array_values($denylist));
         }
-        $initialtext = $initial ? $this->rules->render_initial_policy($strip($initial)) : null;
+        $initialtext = null;
+        if ($initial || $initialdenylist) {
+            $initialtext = $this->rules->render_initial_policy($strip($initial), array_values($initialdenylist));
+        }
 
         $files = $this->deployed['files'];
         $forcedcomparison = self::compare(
             array_map(fn(array $s): string => $s['stored'], $forced) + array_map(fn(): string => '', $denylist),
             self::declared($files['env'])
         );
-        // A list in the new file replaces the common one: where that was in effect, what it drops is removed too.
-        if ($denylist && !$this->env_writes_list()) {
-            foreach (array_keys($files['common']['denylist']) as $component) {
-                if (!isset($denylist[self::PLUGIN_KEY . $component])) {
-                    $forcedcomparison['removed'][] = self::PLUGIN_KEY . $component;
-                }
-            }
-        }
+        $initialcomparison = self::compare(
+            array_map(fn(array $s): string => $s['stored'], $initial) + array_map(fn(): string => '', $initialdenylist),
+            self::declared($files['envinitial'])
+        );
+        $forcedcomparison['removed'] = array_merge($forcedcomparison['removed'], $this->dropped_common('env', $denylist));
+        $initialcomparison['removed'] = array_merge(
+            $initialcomparison['removed'],
+            $this->dropped_common('envinitial', $initialdenylist)
+        );
         return [
             'environment' => $this->environment,
             'forced' => ($forcedtext === null) ? null : ['filename' => $this->environment . '.php', 'content' => $forcedtext],
@@ -266,10 +281,7 @@ final class export_table {
             'leftout' => $this->leftout,
             'comparison' => [
                 'forced' => $forcedcomparison,
-                'initial' => self::compare(
-                    array_map(fn(array $s): string => $s['stored'], $initial),
-                    self::declared($files['envinitial'])
-                ),
+                'initial' => $initialcomparison,
             ],
             'unread' => array_map(fn(array $file): array => $file['unread'], $files),
             'lost' => $this->lost_lines(),
@@ -278,16 +290,39 @@ final class export_table {
     }
 
     /**
-     * Whether the deployed environment file sets a list of disabled plugins of its own, so that the common file's is
-     * not in effect there: the converter's block, a line that sets the setting in a way the reader cannot read, or a
-     * file not read at all, of which nothing can be said.
+     * The plugins of a layer's common list that a new list of the environment's file drops: a list in the new file
+     * replaces the common one, so where that was in effect, what the new list leaves out is removed too.
      *
+     * @param string $file The environment file of the layer, 'env' or 'envinitial'.
+     * @param array $list The new list, components by row key; empty when the new file writes none.
+     * @return string[] Row keys.
+     */
+    private function dropped_common(string $file, array $list): array {
+        if (!$list || $this->env_writes_list($file)) {
+            return [];
+        }
+        $dropped = [];
+        foreach (array_keys($this->deployed['files'][self::COMMON_FILES[$file]]['denylist']) as $component) {
+            if (!isset($list[self::PLUGIN_KEY . $component])) {
+                $dropped[] = self::PLUGIN_KEY . $component;
+            }
+        }
+        return $dropped;
+    }
+
+    /**
+     * Whether a deployed environment file sets a list of disabled plugins of its own, so that its layer's common file's
+     * is not in effect there: the block (the converter's in the forced file, the initial denylist's in the initial
+     * file), a line of the list the reader cannot read, or a file not read at all, of which nothing can be said.
+     *
+     * @param string $file 'env' or 'envinitial'.
      * @return bool
      */
-    private function env_writes_list(): bool {
-        $env = $this->deployed['files']['env'];
+    private function env_writes_list(string $file = 'env'): bool {
+        $env = $this->deployed['files'][$file];
+        $listline = ($file === 'env') ? self::DENYLIST_SETTING : substr(policy_reader::INITIAL_LISTS['denylist'], 1);
         foreach ($env['unread'] as $line) {
-            if ($line['line'] === 0 || $line['name'] === self::DENYLIST_SETTING) {
+            if ($line['line'] === 0 || $line['name'] === $listline) {
                 return true;
             }
         }
@@ -340,16 +375,17 @@ final class export_table {
     /**
      * The lines of the deployed environment files that no row can carry into the new files, beside the unread ones.
      *
-     * Every declaration of a setting whose value in the source is refused; and, for a setting both files declare, the
-     * initial one, since its row starts forced and goes to one file at most.
+     * Every declaration of a setting whose value in the source is refused; and, for a setting or a plugin both files
+     * declare, the initial one, since its row starts forced and goes to one file at most; and every entry of the initial
+     * file's allowlist, which no row carries.
      *
-     * @return array By file id ('env' and 'envinitial'), lists of 'line', 'name' ('plugin/name') and 'reason' (a LOST_
-     *     constant), in the order of the file.
+     * @return array By file id ('env' and 'envinitial'), lists of 'line', 'name' ('plugin/name', or the component of a
+     *     plugin row) and 'reason' (a LOST_ constant), in the order of the file.
      */
     private function lost_lines(): array {
         $lost = ['env' => [], 'envinitial' => []];
         foreach ($this->rows as $row) {
-            $name = $row['plugin'] . '/' . $row['name'];
+            $name = ($row['type'] === 'plugin') ? $row['plugin'] : $row['plugin'] . '/' . $row['name'];
             if ($row['refusal'] !== null) {
                 foreach ($row['declaredin'] as $file => $line) {
                     $lost[$file][] = ['line' => $line, 'name' => $name, 'reason' => self::LOST_REFUSED];
@@ -367,6 +403,9 @@ final class export_table {
                     'reason' => self::LOST_BOTH,
                 ];
             }
+        }
+        foreach ($this->deployed['files']['envinitial']['allowlist'] as $component => $line) {
+            $lost['envinitial'][] = ['line' => $line, 'name' => $component, 'reason' => self::LOST_HANDWRITTEN];
         }
         foreach ($lost as &$lines) {
             usort($lines, fn(array $a, array $b): int => $a['line'] <=> $b['line']);
@@ -413,10 +452,10 @@ final class export_table {
     }
 
     /**
-     * The kinds a row accepts: none when refused; forced or left out for a plugin row, for a setting of a section
-     * named 'moodle', which as initial would land among core's own custom defaults
-     * ({@see presetshelper::render_initial_policy()} refuses it), and for a value core cannot take as an initial one
-     * ({@see initial_value::from_stored()}); all three for any other setting.
+     * The kinds a row accepts: none when refused; forced or left out for a setting of a section named 'moodle', which
+     * as initial would land among core's own custom defaults ({@see presetshelper::render_initial_policy()} refuses
+     * it), and for a value core cannot take as an initial one ({@see initial_value::from_stored()}); all three for any
+     * other setting and for a plugin row (initial: the initial denylist, applied once when the site is installed).
      *
      * @param array $row A row.
      * @return string[]
@@ -425,7 +464,7 @@ final class export_table {
         if ($row['refusal'] !== null) {
             return [];
         }
-        if ($row['type'] === 'plugin' || $row['plugin'] === 'moodle' || !$row['initial']) {
+        if ($row['type'] === 'setting' && ($row['plugin'] === 'moodle' || !$row['initial'])) {
             return [self::KIND_FORCED, self::KIND_LEAVE_OUT];
         }
         return [self::KIND_INITIAL, self::KIND_FORCED, self::KIND_LEAVE_OUT];
@@ -433,8 +472,9 @@ final class export_table {
 
     /**
      * Builds the rows: the source's settings in the admin tree's order, those the tree does not list, those only the
-     * deployed environment files declare, then the plugins disabled by the source, the deployed denylist or the common
-     * file's. The common file's are rows because a list in the new forced file replaces the common one.
+     * deployed environment files declare, then the plugins disabled by the source, the deployed denylists (forced and
+     * initial) or the common files'. The common files' are rows because a list in the new file of a layer replaces the
+     * common one.
      *
      * @return void
      */
@@ -479,7 +519,17 @@ final class export_table {
         }
 
         $disabled = array_flip($this->rules->get_denylist());
-        foreach (array_keys($disabled + $files['env']['denylist'] + $files['common']['denylist']) as $component) {
+        $deployed = $files['env']['denylist'] + $files['common']['denylist'] + $files['envinitial']['denylist']
+            + $files['commoninitial']['denylist'];
+        foreach (array_keys($disabled + $deployed) as $component) {
+            $declaredin = [];
+            $kind = null;
+            foreach ([self::KIND_INITIAL => 'envinitial', self::KIND_FORCED => 'env'] as $filekind => $file) {
+                if (isset($files[$file]['denylist'][$component])) {
+                    $declaredin[$file] = $files[$file]['denylist'][$component];
+                    $kind = $filekind;
+                }
+            }
             $this->rows[self::PLUGIN_KEY . $component] = [
                 'key' => self::PLUGIN_KEY . $component,
                 'type' => 'plugin',
@@ -493,10 +543,11 @@ final class export_table {
                 'default' => null,
                 'refusal' => null,
                 'review' => [],
-                'deployed' => isset($files['env']['denylist'][$component]) ? ['kind' => self::KIND_FORCED] : null,
-                'incommon' => isset($files['common']['denylist'][$component]),
-                'declaredin' => [],
-                'initial' => false,
+                'deployed' => ($kind === null) ? null : ['kind' => $kind],
+                'incommon' => isset($files['common']['denylist'][$component])
+                    || isset($files['commoninitial']['denylist'][$component]),
+                'declaredin' => $declaredin,
+                'initial' => true,
             ];
         }
         $this->sections[self::SECTION_PLUGINS] = ['type' => self::SECTION_PLUGINS, 'path' => [], 'page' => null];
@@ -567,8 +618,8 @@ final class export_table {
      *     'value' and 'file': excerpts around the first difference of a long value)), 'incommon' (bool), 'lostfrom'
      *     (string[]: for a refused row, the KIND_ of each environment file that declares it), 'inboth' (bool: both
      *     environment files declare it and it is not refused), 'choice' (the KIND_ the export starts from: the deployed
-     *     kind; forced for a plugin the common file disables where the environment file sets no list of its own; else
-     *     left out) and 'kinds' (string[] it accepts).
+     *     kind; for a plugin a common file disables where the environment file of its layer sets no list of its own,
+     *     that layer's kind, forced first; else left out) and 'kinds' (string[] it accepts).
      */
     private function row_view(array $row): array {
         $refused = $row['refusal'] !== null;
@@ -587,8 +638,13 @@ final class export_table {
             ];
         }
         $start = $row['deployed']['kind'] ?? null;
-        if ($start === null && $row['type'] === 'plugin' && $row['incommon'] && !$this->env_writes_list()) {
-            $start = self::KIND_FORCED;
+        if ($start === null && $row['type'] === 'plugin') {
+            $files = $this->deployed['files'];
+            if (isset($files['common']['denylist'][$row['plugin']]) && !$this->env_writes_list()) {
+                $start = self::KIND_FORCED;
+            } else if (isset($files['commoninitial']['denylist'][$row['plugin']]) && !$this->env_writes_list('envinitial')) {
+                $start = self::KIND_INITIAL;
+            }
         }
         if (!in_array($start, self::kinds($row), true)) {
             $start = null;
