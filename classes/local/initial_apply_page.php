@@ -240,9 +240,6 @@ final class initial_apply_page {
      */
     private static function row_context(string $key, array $row): array {
         $notes = [];
-        if ($row['astext']) {
-            $notes[] = ['text' => get_string('apply_astext', 'tool_configascode')];
-        }
         foreach ($row['review'] as $code) {
             $notes[] = ['text' => presetshelper::review_message($code, $row['plugin'], $row['name'])];
         }

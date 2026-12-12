@@ -3,6 +3,17 @@
 All notable changes to this fork are documented in this file. Upstream's changes are in
 [martinholden/moodle-tool_configascode](https://github.com/martinholden/moodle-tool_configascode).
 
+## [2026121104] - 2026-12-11 (fork 1.0.1+uai.10)
+
+### Fixed
+
+- An initial value written as the database holds it, where its setting takes an array
+  (`$defaults['moodle']['sessiontimeout'] = 14400;`, `'realname,username'` for a multiple select), was dropped by
+  core at install without a word, and the site kept core's default. The plugin now gives it the array when core
+  reads the default, at the end of an install, of an upgrade and on the new settings page, for the settings of
+  core and of every plugin, when the setting would keep the value. The apply page's note about such values is
+  gone, with its string.
+
 ## [2026121103] - 2026-12-11 (fork 1.0.1+uai.9)
 
 ### Added

@@ -74,3 +74,9 @@ if ($hassiteconfig) {
         ''
     ));
 }
+
+// Core writes a custom default as it is, and drops one written as text where its setting takes an array: give core
+// the array when it reads the default, whoever builds the tree.
+if ($ADMIN instanceof admin_root) {
+    \tool_configascode\local\custom_defaults::wrap($ADMIN);
+}

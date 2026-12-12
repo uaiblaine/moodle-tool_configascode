@@ -33,7 +33,6 @@ $string['apply_action_keep'] = 'Manter';
 $string['apply_action_same'] = 'Já está assim';
 $string['apply_action_unknown'] = 'Não é configuração deste site';
 $string['apply_action_unsupported'] = 'Não pode ser inicial';
-$string['apply_astext'] = 'O arquivo escreve este valor como texto, que o core ignora na instalação. Exporte as configurações novamente.';
 $string['apply_col_current'] = 'Valor atual';
 $string['apply_col_initial'] = 'Valor inicial';
 $string['apply_col_result'] = 'O que acontece';

@@ -34,7 +34,6 @@ $string['apply_action_keep'] = 'Keep';
 $string['apply_action_same'] = 'Already set';
 $string['apply_action_unknown'] = 'Not a setting here';
 $string['apply_action_unsupported'] = 'Cannot be initial';
-$string['apply_astext'] = 'The file writes this value as text, which core ignores at install. Export the settings again.';
 $string['apply_col_current'] = 'Current value';
 $string['apply_col_initial'] = 'Initial value';
 $string['apply_col_result'] = 'What happens';

@@ -118,7 +118,7 @@ final class initial_apply {
      *     'plugin/name', each with 'plugin' ('none' for core), 'name', 'file', 'line', 'label' (?string), 'action' (an
      *     ACTION_ constant), 'initial' (as the configuration table would hold it), 'current' (?string, null without a
      *     value or when hidden), 'hidden' (bool: the current value looks like a secret), 'review' (REVIEW_ codes of
-     *     {@see presetshelper::classify()}) and 'astext' (bool: the file writes as text what core reads only as an array));
+     *     {@see presetshelper::classify()}));
      *     'unread' (list of 'file', 'line' and 'name' (?string): lines a run does not apply); and 'hash', which apply()
      *     takes to refuse a plan that changed.
      * @throws \required_capability_exception Without moodle/site:config.
@@ -312,13 +312,11 @@ final class initial_apply {
             'current' => null,
             'hidden' => false,
             'review' => $this->rules->classify($entry['plugin'], $entry['name'], $entry['value'])['review'],
-            'astext' => false,
         ];
         if ($setting === null) {
             return $row;
         }
         $row['label'] = (string)$setting->visiblename;
-        $row['astext'] = !is_array($entry['php']) && initial_value::takes_array($setting);
 
         $value = $setting->get_setting();
         $current = ($value === null) ? null : initial_value::to_stored($setting, $value);

@@ -463,8 +463,8 @@ final class initial_apply_test extends advanced_testcase {
     }
 
     /**
-     * Array settings are stored as the administration stores them, and a file that writes one as text, which core
-     * ignores, is applied as the value it names and says so.
+     * Array settings are stored as the administration stores them, and a file that writes one as text is applied as the
+     * value it names.
      */
     public function test_writes_array_settings(): void {
         $this->file('prod.initial.php', [
@@ -479,8 +479,6 @@ final class initial_apply_test extends advanced_testcase {
         set_config('userfiltersdefault', 'realname');
 
         $plan = $this->applier()->plan(initial_apply::MODE_RESET);
-        $this->assertTrue($plan['rows']['none/userfiltersdefault']['astext']);
-        $this->assertFalse($plan['rows']['none/calendar_weekend']['astext']);
         $result = $this->applier()->apply(initial_apply::MODE_RESET);
 
         $this->assertSame([], $result['rejected']);

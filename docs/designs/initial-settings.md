@@ -125,6 +125,15 @@ As built:
   `classes/local/initial_value.php` converts both ways, and a test walks every setting of the administration.
   A time of day, a grade aggregation, the emoticons and a non-empty list of users with a capability cannot be
   expressed as one custom default and are not offered as initial.
+- Converted in 2026121104: a hand-written file may still give one of those settings its stored string
+  (`$defaults['moodle']['sessiontimeout'] = 14400;`). Core reads the tree's `custom_defaults` only in
+  `\core_admin\setting::get_defaultsetting()`, through `isset()` and an index, so the plugin's `settings.php`
+  puts `classes/local/custom_defaults.php`, an `ArrayAccess` object, in its place: it gives each string the array
+  its setting takes when core reads it, from the fully built tree, so a setting of a plugin loaded after this one
+  (a later admin tool, a local plugin) converts too; while the tree is being built it hands the defaults as
+  written, and each new build decides again. Core's first defaults pass at install, before any plugin is
+  installed, still drops the string; the last pass (`install_cli_database()`, the new settings page of a web
+  install) writes it.
 
 ### I2. Applying the initial values to a site that already exists
 
