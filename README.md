@@ -283,7 +283,9 @@ shows as "Default" in the administration, where the setting stays editable. It i
 - A value takes the form the setting's own page saves, which for some settings is an array, not the text the
   database holds: `['realname', 'username']` for a multiple select, `['email' => 1]` for multiple checkboxes,
   `['v' => 2, 'u' => 86400]` for a duration or a file size (a number and a unit in seconds or bytes), `[0, 6]`
-  for the weekend. Core ignores one of these written as text. A time of day (hour and minutes), a grade
+  for the weekend. One written as the database holds it (`14400`, `'realname,username'`) is given that form
+  when core reads it, for core's settings and every plugin's, when the setting would keep the value; a value
+  that is no choice or no number stays as written, and core ignores it. A time of day (hour and minutes), a grade
   aggregation, the emoticons and a list of users with a capability (other than an empty one) cannot be initial
   values: force them, or set them by hand.
 - The environment resolves as for the forced policy (`ENV`, the same normalisation), and
