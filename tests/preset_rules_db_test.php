@@ -278,7 +278,31 @@ final class preset_rules_db_test extends advanced_testcase {
             'a second require' => ["1; require(__DIR__ . '/x.php')"],
             'a property' => ['$defaults->x'],
             'a backtick' => [chr(96) . 'id' . chr(96)],
+            'the initial allowlist, which no export writes' => ['1; $initialallowlist = []'],
+            'the forced denylist' => ['1; $denylist = []'],
+            'a call into the initial denylist' => ["1; \$initialdenylist[] = system('id')"],
         ];
+    }
+
+    /**
+     * The initial renderer writes the initial denylist's block after the settings, through its token check; an entry
+     * that is no component stops the text.
+     */
+    public function test_initial_renderer_writes_the_denylist_block(): void {
+        $this->resetAfterTest();
+        $helper = new presetshelper('unused.xml');
+
+        $text = $helper->render_initial_policy([['plugin' => 'none', 'name' => 'forcelogin', 'value' => '1']], ['mod_forum']);
+
+        $this->assertStringContainsString(
+            "\$defaults['moodle']['forcelogin'] = 1;\n\n// Plugins disabled when the site is installed, editable afterwards; "
+                . "never enforced.\n\$initialdenylist = [];\n\$initialdenylist[] = 'mod_forum';\n",
+            $text
+        );
+        $this->assertStringNotContainsString('$initialdenylist', $helper->render_initial_policy([]));
+
+        $this->expectException(\moodle_exception::class);
+        $helper->render_initial_policy([], ["mod_forum'; echo 1; //"]);
     }
 
     /**

@@ -365,6 +365,7 @@ final class export_page {
                     export_table::LOST_REFUSED => get_string('export_lostrefusedline', 'tool_configascode', $a),
                     export_table::LOST_UNSUPPORTED => get_string('export_lostunsupportedline', 'tool_configascode', $a),
                     export_table::LOST_BOTH => get_string('export_lostbothline', 'tool_configascode', $a),
+                    export_table::LOST_HANDWRITTEN => get_string('export_losthandwrittenline', 'tool_configascode', $a),
                 };
                 $lines[] = ['line' => $line['line'], 'text' => $text];
             }

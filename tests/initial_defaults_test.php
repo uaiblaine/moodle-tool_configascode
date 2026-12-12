@@ -156,6 +156,30 @@ final class initial_defaults_test extends advanced_testcase {
     }
 
     /**
+     * Initial files holding the blocks of the initial plugin lists load as before: the lists stay local variables of
+     * the include, so the defaults hold only the settings and $CFG is left as it was.
+     */
+    public function test_the_initial_plugin_lists_load_inertly(): void {
+        global $CFG;
+        $prod = (new presetshelper('unused.xml'))->render_initial_policy(
+            [['plugin' => 'none', 'name' => 'forcelogin', 'value' => '0']],
+            ['mod_forum']
+        );
+        $this->assertStringContainsString("\$initialdenylist[] = 'mod_forum';", $prod);
+        $common = "<?php\n\$initialallowlist = [];\n\$initialallowlist[] = 'mod_*';\n";
+        $directory = self::directory(['common.initial.php' => $common, 'prod.initial.php' => $prod]);
+        putenv('ENV=PROD01');
+        $before = get_object_vars($CFG);
+
+        $defaults = tool_configascode_apply_defaults([], false, $directory);
+
+        $this->assertSame(['moodle' => ['forcelogin' => 0]], $defaults);
+        $this->assertEquals($before, get_object_vars($CFG));
+        $this->assertArrayNotHasKey('initialdenylist', $GLOBALS);
+        $this->assertArrayNotHasKey('initialallowlist', $GLOBALS);
+    }
+
+    /**
      * Under PHPUnit and Behat nothing is loaded; the control, the same directory with the seam, loads.
      */
     public function test_nothing_loads_on_a_test_site(): void {

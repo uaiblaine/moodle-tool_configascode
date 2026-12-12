@@ -29,8 +29,9 @@ use tool_configascode\presetshelper;
  * is opened, and a file over {@see self::MAX_FILE_SIZE} is not tokenised.
  *
  * Understood exactly: in a forced file `$CFG->name = literal;`, `$CFG->forced_plugin_settings['p']['n'] = literal;`
- * and the converter's denylist block; in an initial file `$defaults['p']['n'] = literal;` ('moodle' for core); in
- * both the guard and the require of the layer's common file. A literal is a string without interpolation or escape
+ * and the converter's denylist block; in an initial file `$defaults['p']['n'] = literal;` ('moodle' for core) and the
+ * blocks of the initial plugin lists ({@see self::INITIAL_LISTS}); in both the guard and the require of the layer's
+ * common file. A literal is a string without interpolation or escape
  * sequences other than single quotes' own, a decimal integer or float with an optional minus, true, false or null;
  * and in an initial file also a short array of those, one level deep, in the form {@see initial_value} knows for the
  * setting. Anything else is an unread line: its line number and, when the left-hand side can be told, the setting name, never
@@ -61,6 +62,21 @@ class policy_reader {
     /** The line handing the denylist to this plugin, as tokens joined by one space ("\n" is the token's own text). */
     private const DENYLIST_IMPLODE = "\$CFG -> forced_plugin_settings [ 'tool_configascode' ] [ 'plugindenylist' ] = "
         . "implode ( \"\\n\" , \$denylist ) ;";
+
+    /**
+     * The variables of the initial plugin lists, by the key of the file's result that holds each list's entries.
+     *
+     * Plain local variables, never handed to $CFG: core includes an initial file through local/defaults.php, where they
+     * do nothing; only {@see \tool_configascode\task\apply_initial_plugins_task} reads them, from the text.
+     */
+    public const INITIAL_LISTS = ['allowlist' => '$initialallowlist', 'denylist' => '$initialdenylist'];
+
+    /**
+     * An entry an initial list may hold, as text: a component or, in the allowlist only, a type wildcard ('mod_*'); the
+     * denylist refuses the wildcard where it reads the entry. Whether the type is known, the
+     * name valid and the wildcard allowed is {@see \tool_configascode\plugin_allowlist}'s parsing, as for the settings.
+     */
+    private const LIST_ENTRY = '/^[a-z][a-z0-9]*_(?:[a-z0-9_]+|\*)$/D';
 
     /** Tokens by which an expression changes something besides its value. */
     private const EFFECT_TOKENS = [
@@ -126,10 +142,13 @@ class policy_reader {
      *     'entries' (by 'plugin/name', each with 'plugin' ('none' for core), 'name', 'value' (string, as the
      *     configuration table holds it: true '1', false '0', null ''), 'php' (the literal's PHP value) and 'line'),
      *     'beforecommon' (string[], keys of the entries assigned above the require of the common file, which the
-     *     common file then overwrites), 'denylist' (line numbers by component; a forced file only), 'haslist' (bool: the
-     *     file hands this plugin a list with the converter's block, an empty one included) and 'unread' (list of 'line',
-     *     0 for the whole file, 'name', ?string 'plugin/name', and, for a line of an initial file that was parsed,
-     *     'contained', bool: it can change nothing but that setting).
+     *     common file then overwrites), 'denylist' (line numbers by component: in a forced file the converter's block,
+     *     in an initial file the initial denylist), 'haslist' (bool: a forced file hands this plugin a list with the
+     *     converter's block, an initial file starts its initial denylist; an empty one included), 'allowlist' and
+     *     'hasallowlist' (the same for the initial allowlist; an initial file only) and 'unread' (list of 'line', 0 for
+     *     the whole file, 'name', ?string 'plugin/name', 'denylist', or the name of an initial list's variable without
+     *     its '$', and, for a line of an initial file that was parsed, 'contained', bool: it can change nothing but that
+     *     setting or that list).
      * @throws moodle_exception When the environment name is not one a policy can have.
      */
     public function read(string $environment): array {
@@ -172,7 +191,7 @@ class policy_reader {
      */
     private function read_file(string $filename, string $layer, ?string $commonfile): array {
         $result = ['file' => $filename, 'layer' => $layer, 'exists' => false, 'entries' => [], 'beforecommon' => [],
-            'denylist' => [], 'haslist' => false, 'unread' => []];
+            'denylist' => [], 'haslist' => false, 'allowlist' => [], 'hasallowlist' => false, 'unread' => []];
         $directory = realpath($this->policy_directory());
         $path = $this->policy_directory() . '/' . $filename;
         if ($directory === false || !is_file($path)) {
@@ -270,6 +289,9 @@ class policy_reader {
     private static function shown_name(array $statement, ?array $target): ?string {
         if ($statement[0][1] === '$denylist') {
             return 'denylist';
+        }
+        if (in_array($statement[0][1], self::INITIAL_LISTS, true)) {
+            return substr($statement[0][1], 1);
         }
         $name = ($target === null) ? null : $target['plugin'] . '/' . $target['name'];
         return ($name !== null && preg_match(self::SHOWN_NAME, $name) === 1) ? $name : null;
@@ -370,6 +392,9 @@ class policy_reader {
         if ($layer === self::LAYER_FORCED && $this->read_denylist_statement($statement, $denylist, $result)) {
             return;
         }
+        if ($layer === self::LAYER_INITIAL && self::read_initial_list_statement($statement, $result)) {
+            return;
+        }
 
         [$target, $length] = self::assignment_target($statement);
         $entry = null;
@@ -427,6 +452,67 @@ class policy_reader {
             $result['unread'][] = ['line' => $line, 'name' => 'denylist'];
         }
         return true;
+    }
+
+    /**
+     * Reads a statement of an initial plugin list's block, if it is one.
+     *
+     * `$initialdenylist = [];` starts the list (an entry before it is dropped by it, so it is unread), and
+     * `$initialdenylist[] = '...';` adds an entry, read only once the list has started: before that its list depends on
+     * what came before. Any other statement whose first token is a list's variable is an unread line of that list. The
+     * lists are never run, so where the block stands beside the require of the common file does not matter. The same
+     * for `$initialallowlist`.
+     *
+     * @param array $statement Tokens of the statement.
+     * @param array $result The file's result so far.
+     * @return bool Whether the statement belongs to a list's block.
+     */
+    private static function read_initial_list_statement(array $statement, array &$result): bool {
+        $variable = $statement[0][1];
+        $list = array_search($variable, self::INITIAL_LISTS, true);
+        if ($statement[0][0] !== T_VARIABLE || $list === false) {
+            return false;
+        }
+        $has = ($list === 'denylist') ? 'haslist' : 'has' . $list;
+        $name = substr($variable, 1);
+        $line = $statement[0][2];
+        $texts = array_column($statement, 1);
+        if (implode(' ', $texts) === $variable . ' = [ ] ;') {
+            foreach ($result[$list] as $dropped) {
+                $result['unread'][] = ['line' => $dropped, 'name' => $name, 'contained' => true];
+            }
+            $result[$list] = [];
+            $result[$has] = true;
+            return true;
+        }
+        if (count($statement) === 6 && array_slice($texts, 0, 4) === [$variable, '[', ']', '='] && $texts[5] === ';') {
+            $entry = self::string_literal($statement[4]);
+            // A denylist takes no wildcard, as plugin_allowlist's parsing of the setting: one there is an unread line.
+            $refused = ($list === 'denylist') && ($entry !== null) && str_ends_with($entry, '_*');
+            if ($entry !== null && !$refused && preg_match(self::LIST_ENTRY, $entry) === 1 && $result[$has]) {
+                $result[$list][$entry] = $line;
+                return true;
+            }
+        }
+        $result['unread'][] = ['line' => $line, 'name' => $name, 'contained' => self::changes_only_its_list($statement)];
+        return true;
+    }
+
+    /**
+     * Whether a statement of an initial list's variable can change nothing but that list: `$list = ` or `$list[] = `
+     * followed by an expression with no further assignment, increment, include, eval, variable variable or use of
+     * $defaults.
+     *
+     * @param array $statement Tokens of one statement whose first token is a list's variable.
+     * @return bool
+     */
+    private static function changes_only_its_list(array $statement): bool {
+        $texts = array_column($statement, 1);
+        $equals = (($texts[1] ?? null) === '[' && ($texts[2] ?? null) === ']') ? 3 : 1;
+        if (($texts[$equals] ?? null) !== '=') {
+            return false;
+        }
+        return self::changes_nothing(array_slice($statement, $equals + 1));
     }
 
     /**
@@ -492,7 +578,19 @@ class policy_reader {
         if ($plugin === null || ($statement[$end][1] ?? null) !== '=') {
             return false;
         }
-        foreach (array_slice($statement, $end + 1) as [$id, $text]) {
+        return self::changes_nothing(array_slice($statement, $end + 1));
+    }
+
+    /**
+     * Whether an expression, the right side of an assignment, can change nothing: no assignment, increment, include,
+     * eval, variable variable or use of $defaults. The one test of both {@see self::changes_only_its_target()} and
+     * {@see self::changes_only_its_list()}.
+     *
+     * @param array $tokens Tokens of the expression.
+     * @return bool
+     */
+    private static function changes_nothing(array $tokens): bool {
+        foreach ($tokens as [$id, $text]) {
             if ($text === '$defaults' || in_array($id, self::EFFECT_TOKENS, true)) {
                 return false;
             }

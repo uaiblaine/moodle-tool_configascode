@@ -304,6 +304,90 @@ final class policy_reader_test extends advanced_testcase {
     }
 
     /**
+     * The blocks of the initial plugin lists are read in an initial file: an entry counts once its list has started; an
+     * entry before the start, or one that is no literal component or type wildcard, is an unread line of its list that
+     * changes nothing else, and a statement of a list that can change more is not contained. A forced file reads none
+     * of it.
+     */
+    public function test_reader_reads_the_initial_plugin_lists(): void {
+        $block = implode("\n", [
+            "\$initialdenylist[] = 'mod_wiki';",
+            '$initialdenylist = [];',
+            "\$initialdenylist[] = 'mod_forum';",
+            "\$initialdenylist[] = 'Mod-X';",
+            '$initialallowlist = [];',
+            "\$initialallowlist[] = 'mod_*';",
+            "\$initialallowlist[] = strtolower('MOD_X');",
+            '$initialallowlist[] = $initialallowlist = 1;',
+        ]);
+        $reader = self::reader([
+            'prod.initial.php' => "<?php\n" . self::GUARD . "\n" . $block . "\n",
+            'prod.php' => "<?php\n" . self::GUARD . "\n" . $block . "\n",
+        ]);
+
+        $files = $reader->read('prod')['files'];
+
+        $initial = $files['envinitial'];
+        $this->assertSame(['mod_forum' => 5], $initial['denylist']);
+        $this->assertTrue($initial['haslist']);
+        $this->assertSame(['mod_*' => 8], $initial['allowlist']);
+        $this->assertTrue($initial['hasallowlist']);
+        $this->assertSame([], $initial['entries']);
+        $this->assertSame(
+            [3 => 'initialdenylist', 6 => 'initialdenylist', 9 => 'initialallowlist', 10 => 'initialallowlist'],
+            self::unread($initial)
+        );
+        $this->assertSame([3 => true, 6 => true, 9 => true, 10 => false], array_column($initial['unread'], 'contained', 'line'));
+
+        $forced = $files['env'];
+        $this->assertSame([], $forced['denylist']);
+        $this->assertSame([], $forced['allowlist']);
+        $this->assertFalse($forced['haslist']);
+        $this->assertSame(range(3, 10), array_keys(self::unread($forced)));
+    }
+
+    /**
+     * A type wildcard is an entry of the initial allowlist only: in the initial denylist it is an unread line of that list,
+     * which blocks the list, while the same entry in the allowlist beside it is read.
+     */
+    public function test_a_wildcard_is_read_in_the_initial_allowlist_only(): void {
+        $reader = self::reader(['prod.initial.php' => implode("\n", [
+            '<?php',
+            '$initialdenylist = [];',
+            "\$initialdenylist[] = 'mod_*';",
+            "\$initialdenylist[] = 'mod_wiki';",
+            '$initialallowlist = [];',
+            "\$initialallowlist[] = 'mod_*';",
+            '',
+        ])]);
+
+        $file = $reader->read('prod')['files']['envinitial'];
+
+        $this->assertSame(['mod_wiki' => 4], $file['denylist']);
+        $this->assertSame(['mod_*' => 6], $file['allowlist']);
+        $this->assertSame([3 => 'initialdenylist'], self::unread($file));
+    }
+
+    /**
+     * A second start of a list drops the entries above it, which become unread lines of the list.
+     */
+    public function test_a_second_start_drops_the_entries_above_it(): void {
+        $reader = self::reader(['prod.initial.php' => implode("\n", [
+            '<?php',
+            '$initialdenylist = [];',
+            "\$initialdenylist[] = 'mod_forum';",
+            '$initialdenylist = [];',
+            "\$initialdenylist[] = 'mod_wiki';",
+            '',
+        ])]);
+
+        $file = $reader->read('prod')['files']['envinitial'];
+
+        $this->assertSame(['mod_wiki' => 5], $file['denylist']);
+        $this->assertSame([3 => 'initialdenylist'], self::unread($file));
+    }
+
+    /**
      * Each layer reads its own syntax: $defaults is unread in a forced file and $CFG in an initial file; the four files
      * are read apart, the initial file's require of its common file is boilerplate, and core's settings sit under
      * $defaults['moodle'].
