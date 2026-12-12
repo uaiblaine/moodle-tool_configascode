@@ -212,6 +212,26 @@ function changed(r) {
 }
 
 /**
+ * @param {Object} r A row.
+ * @returns {boolean} Whether "Changed or marked" lists the row for itself.
+ */
+function notable(r) {
+    return changed(r) || markOf(r) !== 'leaveout' || filed(r) !== null || r.incommon;
+}
+
+/**
+ * Whether "Changed or marked" lists the row: a setting and the flags stored beside it are listed together, so a flag
+ * is never shown away from its setting, nor hidden while its setting is shown.
+ *
+ * @param {Object} r A row.
+ * @returns {boolean}
+ */
+function listedAsChanged(r) {
+    const setting = r.owner === null ? r : r.owner;
+    return notable(setting) || setting.companions.some(notable);
+}
+
+/**
  * Starts from the deployed files' choices, or from nothing after "Start empty".
  */
 function loadChoices() {
@@ -238,7 +258,7 @@ function matches(r) {
         return false;
     }
     // A choice filter lists every row with that choice, changed from the default or not.
-    if (!state.choice && state.view === 'changed' && !changed(r) && markOf(r) === 'leaveout' && !filed(r) && !r.incommon) {
+    if (!state.choice && state.view === 'changed' && !listedAsChanged(r)) {
         return false;
     }
     if (state.search) {
@@ -422,6 +442,7 @@ function rowContext(r) {
         i: r.i,
         label: label,
         display: r.display,
+        companion: r.owner !== null,
         selected: state.selected.has(r.i),
         locked: isLocked,
         reason: isLocked ? str(REFUSALS[r.refusal] || 'export_value_notshown') : '',
@@ -937,6 +958,17 @@ export const init = async(rootid) => {
         section.rows.forEach((row) => {
             rows.push(Object.assign({}, row, {i: rows.length, s: s, cat: section.category, section: section.title}));
         });
+    });
+    // The server names a flag's setting by its key; each row holds the other instead.
+    const byKey = new Map(rows.map((r) => [r.key, r]));
+    rows.forEach((r) => {
+        r.companions = [];
+    });
+    rows.forEach((r) => {
+        r.owner = byKey.get(r.owner) || null;
+        if (r.owner !== null) {
+            r.owner.companions.push(r);
+        }
     });
 
     state.usefiles = data.usefiles;

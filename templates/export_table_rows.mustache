@@ -45,6 +45,7 @@
                         "i": 0,
                         "label": "Force users to log in",
                         "display": "moodle/forcelogin",
+                        "companion": false,
                         "selected": false,
                         "locked": false,
                         "changed": true,
@@ -69,6 +70,7 @@
                         "i": 1,
                         "label": "SMTP password",
                         "display": "moodle/smtppass",
+                        "companion": false,
                         "selected": false,
                         "locked": true,
                         "changed": false,
@@ -126,7 +128,7 @@
         </tr>
         {{#open}}
         {{#rows}}
-        <tr class="tool_configascode-row{{#selected}} tool_configascode-selected{{/selected}}{{#locked}} tool_configascode-locked{{/locked}}">
+        <tr class="tool_configascode-row{{#companion}} tool_configascode-companion{{/companion}}{{#selected}} tool_configascode-selected{{/selected}}{{#locked}} tool_configascode-locked{{/locked}}">
             <td>
                 <input type="checkbox" class="form-check-input" data-action="selectrow" data-row="{{i}}" aria-label="{{selectlabel}}"{{#selected}} checked{{/selected}}{{#locked}} disabled{{/locked}}>
             </td>

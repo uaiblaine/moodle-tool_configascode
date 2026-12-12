@@ -25,3 +25,22 @@ Feature: Choose the settings of an exported policy one by one or in batches
     And I should see "$defaults['moodle']['enablebadges'] = 1;"
     And I should see "$CFG->enablecompletion = 1;"
     And I should see "Once per site, in local/defaults.php"
+
+  Scenario: Changed or marked lists a setting and its flags together
+    Given the following config values are set as admin:
+      | backup_general_users_locked | 1 | backup |
+      | backup_general_anonymize    | 1 | backup |
+    And I log in as "admin"
+    And I navigate to "Plugins > Admin tools > Configuration as Code > Export a policy" in site administration
+    And I set the field "Environment" to "qa"
+    And I press "Choose settings"
+    When I set the field "Search settings" to "backup/backup_general_"
+    # A changed flag brings its setting, left at core's default, into the list.
+    Then "//tr[contains(@class, 'tool_configascode-row')]//code[text()='backup/backup_general_users']" "xpath_element" should exist
+    And "//tr[contains(@class, 'tool_configascode-companion')]//code[text()='backup/backup_general_users_locked']" "xpath_element" should exist
+    # A changed setting brings its flag, left at its default, set in under it.
+    And "//tr[contains(@class, 'tool_configascode-row')]//code[text()='backup/backup_general_anonymize']" "xpath_element" should exist
+    And "//tr[contains(@class, 'tool_configascode-companion')]//code[text()='backup/backup_general_anonymize_locked']" "xpath_element" should exist
+    # Neither changed nor marked: a setting and its flag stay out of the list.
+    And "//code[text()='backup/backup_general_histories']" "xpath_element" should not exist
+    And "//code[text()='backup/backup_general_histories_locked']" "xpath_element" should not exist

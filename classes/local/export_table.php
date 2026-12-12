@@ -597,6 +597,7 @@ final class export_table {
             'value' => $classified['value'],
             'default' => $tree['default'] ?? null,
             'flag' => !empty($tree['flag']),
+            'owner' => $tree['owner'] ?? null,
             'refusal' => $classified['refusal'],
             'review' => $classified['review'],
             'deployed' => $deployed,
@@ -619,7 +620,8 @@ final class export_table {
      *     (string[]: for a refused row, the KIND_ of each environment file that declares it), 'inboth' (bool: both
      *     environment files declare it and it is not refused), 'choice' (the KIND_ the export starts from: the deployed
      *     kind; for a plugin a common file disables where the environment file of its layer sets no list of its own,
-     *     that layer's kind, forced first; else left out) and 'kinds' (string[] it accepts).
+     *     that layer's kind, forced first; else left out), 'kinds' (string[] it accepts) and 'owner' (?string: for a
+     *     flag or the minutes stored beside a setting, the key of that setting's row in the same section).
      */
     private function row_view(array $row): array {
         $refused = $row['refusal'] !== null;
@@ -671,7 +673,20 @@ final class export_table {
             'inboth' => !$refused && count($row['declaredin']) > 1,
             'choice' => $refused ? self::KIND_LEAVE_OUT : ($start ?? self::KIND_LEAVE_OUT),
             'kinds' => self::kinds($row),
+            'owner' => $this->owner($row),
         ];
+    }
+
+    /**
+     * The row of the setting a companion row is stored beside, when the table lists it in the same section: the page
+     * lists the two together.
+     *
+     * @param array $row A row.
+     * @return ?string The setting row's key.
+     */
+    private function owner(array $row): ?string {
+        $owner = ($row['owner'] ?? null) === null ? null : $this->rows[self::SETTING_KEY . $row['owner']] ?? null;
+        return ($owner !== null && $owner['section'] === $row['section']) ? $owner['key'] : null;
     }
 
     /**
@@ -790,8 +805,9 @@ final class export_table {
      * anyone else no page is listed and every row falls in the "not in the tree" section.
      *
      * @return array An array with 'sections' (by id 'page:<name>': 'type', 'path', 'page') and 'settings' (by
-     *     'plugin/name', lower-cased: 'label', 'page', 'section', 'default', and 'forcedonly' and 'flag' for what is
-     *     stored beside a setting, see {@see companion_settings}), both in the tree's order.
+     *     'plugin/name', lower-cased: 'label', 'page', 'section', 'default', and 'forcedonly', 'flag' and 'owner' (the
+     *     setting's own 'plugin/name') for what is stored beside a setting, see {@see companion_settings}), both in the
+     *     tree's order, each setting followed by what is stored beside it.
      */
     private function admin_tree(): array {
         global $CFG;
@@ -849,6 +865,7 @@ final class export_table {
                         'default' => $companion['default'],
                         'forcedonly' => true,
                         'flag' => $companion['flag'],
+                        'owner' => $key,
                     ];
                 }
             }
