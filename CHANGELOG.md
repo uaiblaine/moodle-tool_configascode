@@ -3,6 +3,13 @@
 All notable changes to this fork are documented in this file. Upstream's changes are in
 [martinholden/moodle-tool_configascode](https://github.com/martinholden/moodle-tool_configascode).
 
+## [2026121301] - 2026-12-13 (fork 1.0.1+uai.13)
+
+### Fixed
+
+- The Dashboard pages name core's right-hand region after the region the theme shows it in ("Right, stored as
+  side-post" under Boost) instead of printing `side-post`, and the Blocks step counts one block as "1 block".
+
 ## [2026121300] - 2026-12-13 (fork 1.0.1+uai.12)
 
 ### Added

@@ -41,23 +41,50 @@ final class dashboard_text {
     }
 
     /**
-     * A region's name: the site theme's, with the region as stored beside it, or the content region's.
+     * A region's name on a page: the site theme's name for it, with the region as stored beside it, or the content region's.
      *
-     * Mirrors theme_config::get_region_name() through get_all_block_regions(), the names the block editing shows.
+     * Names come from theme_config::get_all_block_regions(), the names the block editing shows. A region the page's layout
+     * lacks (core's own Dashboard blocks are stored in 'side-post', which Boost's layouts do not have) is named after the
+     * layout's default region, where block_manager::load_blocks() shows such blocks.
      *
      * @param string $region The region as stored.
+     * @param string $page A page of {@see dashboard_file::PAGES}.
      * @return string
      */
-    public static function region_label(string $region): string {
+    public static function region_label(string $region, string $page): string {
         global $CFG;
         if ($region === 'content') {
             return get_string('dashboard_region_content', 'tool_configascode');
         }
-        $names = \theme_config::load($CFG->theme)->get_all_block_regions();
-        if (!isset($names[$region]) || $names[$region] === $region) {
+        $theme = \theme_config::load($CFG->theme);
+        $names = $theme->get_all_block_regions();
+        $layout = $theme->layouts[($page === dashboard_file::PAGE_DEFAULT) ? 'mydashboard' : 'mycourses'] ?? [];
+        if (in_array($region, $layout['regions'] ?? [], true)) {
+            if (!isset($names[$region]) || $names[$region] === $region) {
+                return $region;
+            }
+            return get_string('dashboard_region', 'tool_configascode', ['name' => $names[$region], 'region' => $region]);
+        }
+        $shown = (string)($layout['defaultregion'] ?? '');
+        if ($shown === '' || !isset($names[$shown])) {
             return $region;
         }
-        return get_string('dashboard_region', 'tool_configascode', ['name' => $names[$region], 'region' => $region]);
+        return get_string('dashboard_region_shownin', 'tool_configascode', ['name' => $names[$shown], 'region' => $region]);
+    }
+
+    /**
+     * A page's line of counts on the export's Blocks step.
+     *
+     * @param int $total The page's blocks.
+     * @param int $in Those in the export.
+     * @param int $cannot Those that cannot be exported.
+     * @return string
+     */
+    public static function page_summary(int $total, int $in, int $cannot): string {
+        $a = ['total' => $total, 'in' => $in, 'cannot' => $cannot];
+        return ($total === 1)
+            ? get_string('export_dashboard_pagesummary_one', 'tool_configascode', $a)
+            : get_string('export_dashboard_pagesummary', 'tool_configascode', $a);
     }
 
     /**
