@@ -540,7 +540,7 @@ final class initial_apply_page {
         foreach ($gone as [$region, $index]) {
             $chips[$region][$index]['classes'] = 'tool_configascode-chip-removed';
         }
-        $card['now'] = self::chip_regions($chips);
+        $card['now'] = self::chip_regions($chips, $page['page']);
 
         $after = [];
         foreach ($page['regions'] as $region => $blocks) {
@@ -560,7 +560,7 @@ final class initial_apply_page {
                 'reason' => dashboard_text::skip_label($skip['reason']),
             ]), 'classes' => 'tool_configascode-chip-skipped'];
         }
-        $card['after'] = self::chip_regions($after);
+        $card['after'] = self::chip_regions($after, $page['page']);
         $card['empty'] = $after === [];
         return $card;
     }
@@ -569,13 +569,14 @@ final class initial_apply_page {
      * Chips by region as the template lists them, the content region first.
      *
      * @param array $chips By region, the chips.
+     * @param string $page The page they are on.
      * @return array List of 'label', 'side' and 'chips'.
      */
-    private static function chip_regions(array $chips): array {
+    private static function chip_regions(array $chips, string $page): array {
         uksort($chips, fn(string $a, string $b): int => [$a !== 'content', $a] <=> [$b !== 'content', $b]);
         $regions = [];
         foreach ($chips as $region => $list) {
-            $regions[] = ['label' => dashboard_text::region_label((string)$region), 'side' => $region !== 'content',
+            $regions[] = ['label' => dashboard_text::region_label((string)$region, $page), 'side' => $region !== 'content',
                 'chips' => array_values($list)];
         }
         return $regions;

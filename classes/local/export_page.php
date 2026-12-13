@@ -313,11 +313,7 @@ final class export_page {
                 'description' => ($page === dashboard_file::PAGE_DEFAULT)
                     ? get_string('export_dashboard_defaultdesc', 'tool_configascode')
                     : get_string('export_dashboard_coursesdesc', 'tool_configascode'),
-                'summary' => get_string('export_dashboard_pagesummary', 'tool_configascode', [
-                    'total' => $total,
-                    'in' => $in,
-                    'cannot' => $out,
-                ]),
+                'summary' => dashboard_text::page_summary($total, $in, $out),
                 'pagechoice' => self::choice_context('pages[' . $page . ']', 'page-' . $page, $pagein, get_string(
                     'export_dashboard_pagechoice',
                     'tool_configascode',
@@ -326,7 +322,7 @@ final class export_page {
                     'export_dashboard_pageout',
                     'tool_configascode'
                 )),
-                'regions' => self::regions_context($regions),
+                'regions' => self::regions_context($regions, $page),
                 'empty' => $total === 0,
                 'haslegend' => $exported['infile'],
                 'hasremoved' => $exported['removed'] !== [],
@@ -578,13 +574,14 @@ final class export_page {
      * The regions of a page, in their order, the content region first.
      *
      * @param array $regions By region, the blocks.
+     * @param string $page The page they are on.
      * @return array List of 'label', 'side' and 'blocks'.
      */
-    private static function regions_context(array $regions): array {
+    private static function regions_context(array $regions, string $page): array {
         uksort($regions, fn(string $a, string $b): int => [$a !== 'content', $a] <=> [$b !== 'content', $b]);
         $list = [];
         foreach ($regions as $region => $blocks) {
-            $list[] = ['label' => dashboard_text::region_label((string)$region), 'side' => $region !== 'content',
+            $list[] = ['label' => dashboard_text::region_label((string)$region, $page), 'side' => $region !== 'content',
                 'blocks' => $blocks];
         }
         return $list;
