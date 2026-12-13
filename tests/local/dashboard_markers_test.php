@@ -116,4 +116,29 @@ final class dashboard_markers_test extends advanced_testcase {
         $this->assertSame(['text' => $text, 'markers' => []], dashboard_markers::replace($text));
         $this->assertSame([], dashboard_markers::find($text));
     }
+
+    /**
+     * A marker's name is the base name of the decoded path, without control or format characters: an encoded slash does
+     * not carry a directory into it, and an encoded C1 control or a right-to-left override goes. The control, a plain
+     * name, is kept as it is.
+     */
+    public function test_a_marker_name_is_the_decoded_base_name_without_control_characters(): void {
+        $refused = dashboard_markers::replace('<img src="@@PLUGINFILE@@/x%2Fevil%C2%9B%E2%80%AEgnp.png">');
+        $this->assertSame('evilgnp.png', $refused['markers'][0]['name']);
+        $backslash = dashboard_markers::replace('<a href="@@PLUGINFILE@@/a%5Cback.png">x</a>');
+        $this->assertSame('back.png', $backslash['markers'][0]['name']);
+
+        $plain = dashboard_markers::replace('<img src="@@PLUGINFILE@@/folder/banner%20one.png">');
+        $this->assertSame('banner one.png', $plain['markers'][0]['name']);
+    }
+
+    /**
+     * A marker found in a text never carries a control or format character an entity decodes to; the control, a marker
+     * without entities, is found as it is written.
+     */
+    public function test_a_found_marker_holds_no_control_character(): void {
+        $found = dashboard_markers::find('<p>[Image to upload: a&#10;b&#x202E;c.png]</p>');
+        $this->assertSame(['[Image to upload: abc.png]'], $found);
+        $this->assertSame(['[File to upload: a b.png]'], dashboard_markers::find('<p>[File to upload: a b.png]</p>'));
+    }
 }

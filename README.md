@@ -200,7 +200,9 @@ Site administration > Plugins > Admin tools > Configuration as Code > Export a p
 conversion below in the browser, in three steps. First choose what to convert:
 
 - **The current settings of this site**: every setting of the site administration as it is now, and
-  which plugins are enabled (only the types that can be disabled; a disabled one goes to the denylist);
+  which plugins are enabled (only the types that can be disabled; a disabled one goes to the denylist). It is
+  read in memory, never written to a file, and a setting that holds a secret is read without its value, so it is
+  listed as refused;
 - **A preset of this site**: one stored in [Site Admin Presets](https://docs.moodle.org/503/en/Site_admin_presets)
   (the "Starter" and "Full" presets that come with Moodle hold only a few settings);
 - **An uploaded preset file**: a preset XML file of at most 4 MB.
@@ -261,6 +263,8 @@ The marks beside a setting are settings of their own too: **Locked** (`backup/ba
 - The settings page does not show a forced mark as coming from the policy: unticking it there changes nothing.
 
 This copies the preset's supported `$CFG` settings into a policy file and sets the disabled-plugin list through `tool_configascode/plugindenylist`. See [Plugin allowlist and denylist](#plugin-allowlist-and-denylist). Use `--replace` when you intentionally want to replace an existing policy file.
+
+A plugin goes to the denylist when the preset records it as disabled in its type's own terms: a filter at "Disabled" (one "Off, but available" is enabled), a repository disabled outright (one enabled but hidden is enabled), any other type at 0. A preset made by Site admin presets records every multi-factor authentication factor and every log store as disabled, enabled or not, so the converter leaves those two types out of the denylist and says so in its output and on the export page: review them and add the ones to disable by hand. Only the export page's "The current settings of this site" writes their real state.
 
 The generated file is PHP that every request includes, and a forced value wins at once, so the converter judges the preset before anything reaches the file. It writes every value with `var_export()` and skips, printing why:
 
@@ -360,6 +364,10 @@ $initialdenylist[] = 'mod_lti';
   enabled log store, this plugin, the last multi-factor weight). The export page writes the denylist: mark a
   plugin row **Initial**. Write the allowlist by hand: the export does not carry it into the new file, and lists
   its lines among those to copy before deploying.
+- A setting's line that reads or changes either list (`array_push($initialdenylist, ...)`), calls a function other
+  than a few that only read (`getenv()`, `intval()`, `trim()` and the like) or a method, makes an object, throws,
+  or runs a shell command is a line the plugin cannot judge: the initial run refuses the file and the lists are not
+  read.
 - `$initialallowlist` and `$initialdenylist` are plain variables: when core includes the file through
   `local/defaults.php` they change nothing. The plugin reads them as text, never running the file. A list
   starts at its `= [];` line; each entry is a quoted string on a line of its own after it.
@@ -407,7 +415,13 @@ $dashboard['__courses'] = [];
   page is written and the run names the line.
 - A block this site cannot add is skipped and listed: not installed, disabled, not allowed on the Dashboard, a
   second one of a kind that allows one per page, or settings its own code saves (only the Text block and blocks
-  that keep core's way of saving settings take `config`).
+  that keep core's way of saving settings take `config`). So is a block whose settings hold a secret (the rule of
+  the export), and a Text block whose settings are not the ones its edit form stores: only `title`, `text` and
+  `classes` as text, `format` as one of the four text formats and `classes` as CSS class names, and a block that
+  names records of a site (the RSS feed and random glossary entry blocks, a setting holding an id); the export
+  leaves such a block out for the same reasons.
+- A Text block whose text holds markup is noted for review with an excerpt of its text, in the command's plan and
+  on the apply page: the Dashboard shows that markup to every user as written.
 - **Missing** (`--mode=missing`) writes a page only while it still holds core's own blocks, by name, region and
   order (a block of them hidden or given settings still counts as core's own). **Reset** (`--mode=reset`) replaces
   every page of the file that differs from it. Blocks the theme requires are never touched.

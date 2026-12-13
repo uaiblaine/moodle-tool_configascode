@@ -1122,4 +1122,163 @@ final class initial_dashboard_test extends advanced_testcase {
         $this->engine()->apply(initial_dashboard::MODE_RESET, false, $hash);
         $this->assertSame(self::FILE_DEFAULT, self::layout('__default'));
     }
+
+    /**
+     * A run skips, with a reason of its own, a block whose settings hold a secret (a key named like one, or a value that
+     * is one), a Text block whose settings are not the ones its form stores (another key, a text that is no string, a
+     * format that is not a text format, classes that are no CSS class names) and a block that names records of a site (a
+     * course id, the random glossary entry block), as the export refuses them; nothing of theirs reaches block_instances.
+     * The control, a Text block with exactly its form's settings, is written.
+     */
+    public function test_apply_skips_a_secret_and_a_text_block_outside_its_settings(): void {
+        global $DB;
+        $this->file([
+            "\$dashboard['__default']['content'] = [",
+            "    ['block' => 'html', 'config' => ['text' => 'x', 'token' => 'Hunter2-key']],",
+            "    ['block' => 'html', 'config' => ['text' => 'https://u:Hunter2-pw@host.test/x']],",
+            "    ['block' => 'html', 'config' => ['text' => 'x', 'colour' => 'red']],",
+            "    ['block' => 'html', 'config' => ['text' => ['x']]],",
+            "    ['block' => 'html', 'config' => ['text' => 'x', 'format' => '9']],",
+            "    ['block' => 'html', 'config' => ['text' => 'x', 'classes' => 'a\" onclick=\"x']],",
+            "    ['block' => 'html', 'config' => ['text' => 'x', 'courseid' => '2']],",
+            "    ['block' => 'glossary_random'],",
+            "    ['block' => 'html', 'config' => ['title' => 'Fine', 'text' => '<p>ok</p>', 'format' => FORMAT_HTML,"
+                . " 'classes' => 'note warn']],",
+            "];",
+        ]);
+
+        $plan = $this->engine()->plan(initial_dashboard::MODE_RESET);
+        $result = $this->engine()->apply(initial_dashboard::MODE_RESET, false, null);
+
+        $this->assertSame([
+            initial_dashboard::SKIP_SECRET,
+            initial_dashboard::SKIP_SECRET,
+            initial_dashboard::SKIP_CONFIG,
+            initial_dashboard::SKIP_CONFIG,
+            initial_dashboard::SKIP_CONFIG,
+            initial_dashboard::SKIP_CONFIG,
+            initial_dashboard::SKIP_RECORDS,
+            initial_dashboard::SKIP_RECORDS,
+        ], array_column($plan['pages']['__default']['skipped'], 'reason'));
+        $this->assertSame($plan['pages']['__default']['skipped'], $result['skipped']['__default']);
+        $this->assertSame(['content' => ['html']], self::layout('__default'));
+        $stored = unserialize_object(base64_decode(
+            $DB->get_field('block_instances', 'configdata', ['id' => self::block_id('__default', 'html')])
+        ));
+        $expected = (object)['title' => 'Fine', 'text' => '<p>ok</p>', 'format' => FORMAT_HTML, 'classes' => 'note warn'];
+        $this->assertEquals($expected, $stored);
+        $configs = $DB->get_fieldset_select('block_instances', 'configdata', '1 = 1');
+        $everything = implode('', array_map('base64_decode', $configs));
+        $this->assertStringNotContainsString('Hunter2', $everything);
+        $lines = implode("\n", dashboard_text::plan_lines($plan));
+        $this->assertStringContainsString(dashboard_text::skip_label(initial_dashboard::SKIP_SECRET), $lines);
+        $this->assertStringContainsString(dashboard_text::skip_label(initial_dashboard::SKIP_CONFIG), $lines);
+        $this->assertStringContainsString(dashboard_text::skip_label(initial_dashboard::SKIP_RECORDS), $lines);
+    }
+
+    /**
+     * The export agrees with the run: a Text block whose settings are not the ones its form stores is not exportable, is
+     * not a default choice and is refused when posted; the control, a Text block with its form's settings, renders.
+     */
+    public function test_export_refuses_a_text_block_outside_its_settings(): void {
+        $bad = [
+            'other key' => self::add_block('__default', 'html', 'content', 3, ['text' => 'x', 'colour' => 'red']),
+            'text not a string' => self::add_block('__default', 'html', 'content', 4, ['text' => 5]),
+            'unknown format' => self::add_block('__default', 'html', 'content', 5, ['text' => 'x', 'format' => '9']),
+            'classes not names' => self::add_block('__default', 'html', 'content', 6, ['text' => 'x', 'classes' => 'a"b']),
+        ];
+        $good = self::add_block('__default', 'html', 'content', 7, ['title' => 'Fine', 'text' => 'x', 'format' => 1,
+            'classes' => 'note']);
+
+        $engine = $this->engine();
+        $export = $engine->export('prod');
+        $blocks = array_column(array_merge(...array_column($export['pages'], 'blocks')), null, 'id');
+        foreach ($bad as $case => $id) {
+            $this->assertSame(initial_dashboard::CLASS_NOT_EXPORTABLE, $blocks[$id]['class'], $case);
+            $this->assertSame(initial_dashboard::REASON_CONFIG, $blocks[$id]['reason'], $case);
+            $posted = $export['choices'];
+            $posted['blocks'][$id] = true;
+            try {
+                $engine->render('prod', $posted);
+                $this->fail('Not refused: ' . $case);
+            } catch (\moodle_exception $e) {
+                $this->assertSame('dashboardexport_badchoice', $e->errorcode, $case);
+            }
+        }
+        $this->assertSame(initial_dashboard::CLASS_EXPORTABLE, $blocks[$good]['class']);
+        $this->assertStringContainsString("'Fine'", $engine->render('prod', $export['choices']));
+    }
+
+    /**
+     * A Text block whose text holds markup is noted for review in the plan's lines, with an excerpt of its text without
+     * control characters; the control, a Text block of plain words, gets no note.
+     */
+    public function test_markup_in_a_text_block_is_noted_for_review(): void {
+        $this->file([
+            "\$dashboard['__default']['content'] = [",
+            "    ['block' => 'html', 'config' => ['title' => 'Script', 'text' => '<script>alert(1)</script>" . chr(27) . "[2J']],",
+            "    ['block' => 'html', 'config' => ['title' => 'Words', 'text' => 'Plain words only.']],",
+            "    ['block' => 'html', 'config' => ['title' => 'Ref', 'text' => 'Go [here][1].\n\n[1]: javascript:x',"
+                . " 'format' => FORMAT_MARKDOWN]],",
+            "];",
+        ]);
+
+        $plan = $this->engine()->plan(initial_dashboard::MODE_RESET);
+        $blocks = $plan['pages']['__default']['regions']['content'];
+        $this->assertTrue($blocks[2]['markup']);
+        $lines = dashboard_text::plan_lines($plan);
+        $reviews = array_values(array_filter($lines, fn(string $line): bool => str_contains($line, 'alert(1)')));
+
+        $this->assertTrue($blocks[0]['markup']);
+        $this->assertFalse($blocks[1]['markup']);
+        $this->assertCount(1, $reviews);
+        $this->assertStringContainsString('Script', $reviews[0]);
+        $this->assertStringContainsString('<script>alert(1)</script>', $reviews[0]);
+        $this->assertStringNotContainsString(chr(27), implode("\n", $lines));
+        $this->assertStringNotContainsString('Plain words only.', implode("\n", $lines));
+    }
+
+    /**
+     * The class names of a Text block are refused in one way however long the text: a refused text answers no match
+     * under a backtrack limit the old nested pattern ran out of, and names parted by spaces still match.
+     */
+    public function test_text_block_classes_are_matched_without_backtracking(): void {
+        $limit = ini_get('pcre.backtrack_limit');
+        ini_set('pcre.backtrack_limit', '10000');
+        try {
+            $this->assertSame(0, preg_match(dashboard_file::HTML_CLASSES, str_repeat('a', 254) . '!'));
+            $this->assertSame(1, preg_match(dashboard_file::HTML_CLASSES, ' note  warn-1 _x '));
+            $this->assertSame(1, preg_match(dashboard_file::HTML_CLASSES, ''));
+            $this->assertSame(0, preg_match(dashboard_file::HTML_CLASSES, 'a"b'));
+        } finally {
+            ini_set('pcre.backtrack_limit', $limit);
+        }
+    }
+
+    /**
+     * Block titles reach the command's lines without control or text direction characters, from the file and from the
+     * page's own blocks: an escape sequence, a carriage return and a right-to-left override are gone and the words stay.
+     */
+    public function test_plan_and_result_lines_hold_no_control_characters(): void {
+        $evil = 'A' . chr(27) . '[31mB' . "\r" . 'C' . "\u{202E}" . 'D';
+        self::add_block('__default', 'calendar_upcoming', 'content', 9, ['title' => $evil]);
+        $this->file([
+            "\$dashboard['__default']['content'] = [",
+            "    ['block' => 'html', 'config' => ['title' => '{$evil}', 'text' => '<p>[Image to upload: a.png]</p>']],",
+            "    ['block' => 'nosuchblock', 'config' => ['title' => '{$evil}']],",
+            "];",
+        ]);
+
+        $plan = $this->engine()->plan(initial_dashboard::MODE_RESET);
+        $this->assertSame($evil, $plan['pages']['__default']['skipped'][0]['title']);
+        $this->assertContains($evil, array_column($plan['pages']['__default']['removed'], 'title'));
+        $result = $this->engine()->apply(initial_dashboard::MODE_RESET, false, null);
+
+        $printed = ['plan' => dashboard_text::plan_lines($plan), 'result' => dashboard_text::result_lines($result)];
+        foreach ($printed as $case => $lines) {
+            $text = implode("\n", $lines);
+            $this->assertDoesNotMatchRegularExpression('/[\x{1B}\r\x{202E}]/u', $text, $case);
+            $this->assertStringContainsString('A [31mB C D', $text, $case);
+        }
+    }
 }

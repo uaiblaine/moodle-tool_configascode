@@ -321,6 +321,21 @@ class plugin_allowlist {
     }
 
     /**
+     * Whether a plugin of a type that can be disabled is enabled now, read as the enforcement reads it.
+     *
+     * The one reading of a plugin's state for every door: the enforcement, and the export of the site's own plugin
+     * states ({@see \tool_configascode\local\policy_export::site_settings_xml()}), which would otherwise write core's
+     * per-plugin state, 0 for every factor and log store.
+     *
+     * @param string $type The plugin type.
+     * @param string $pluginname The plugin name.
+     * @return bool
+     */
+    public static function is_enabled(string $type, string $pluginname): bool {
+        return static::is_plugin_enabled($type, $pluginname, static::get_plugininfo_class($type));
+    }
+
+    /**
      * Whether a plugin is enabled, read the way its type stores it.
      *
      * A filter that is off but available (TEXTFILTER_OFF) and a repository that is enabled but hidden

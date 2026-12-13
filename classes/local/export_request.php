@@ -18,6 +18,7 @@ namespace tool_configascode\local;
 
 use moodle_exception;
 use tool_configascode\form\export_form;
+use tool_configascode\presetshelper;
 
 /**
  * What one request of the export page asks for: the source, the environment and the choices made on the table.
@@ -153,9 +154,11 @@ final class export_request {
     /**
      * Reads a posted step and does what it asks, short of any output.
      *
-     * The session key, the source and the environment come first: a refusal there leaves nothing, and the page shows
-     * the source form. Anything refused after the source was read leaves the table, with the posted choices that can be
-     * restored ({@see export_table::restorable_choices()}) and the reason.
+     * Only a POST runs a step: the same fields in a link (a GET, which core's parameter and session key readers accept
+     * as well) show the source form and send nothing, as {@see initial_apply_page::handle()} does. The session key, the
+     * source and the environment come next: a refusal there leaves nothing, and the page shows the source form. Anything
+     * refused after the source was read leaves the table, with the posted choices that can be restored
+     * ({@see export_table::restorable_choices()}) and the reason.
      *
      * @param string $step A STEP_ constant; any other value is refused.
      * @param ?initial_dashboard $dashboard The engine of the Dashboard source; a seam for tests.
@@ -168,6 +171,9 @@ final class export_request {
      */
     public static function handle(string $step, ?initial_dashboard $dashboard = null): array {
         $state = self::empty_state();
+        if (!data_submitted()) {
+            return $state;
+        }
         try {
             require_sesskey();
             $request = self::from_post();
@@ -329,15 +335,32 @@ final class export_request {
     }
 
     /**
-     * The source as preset XML, read again from the site, the stored preset or the current user's own draft area.
+     * The source with the rules, read again: the site's own settings, or a preset's XML.
+     *
+     * Only the site's own source is built by {@see policy_export::site_settings_source()}, the one whose factor and log
+     * store states the converter believes; a stored or uploaded preset is judged as a preset core made, whatever it says.
+     *
+     * @return presetshelper
+     * @throws moodle_exception As {@see self::source_xml()}.
+     */
+    public function source(): presetshelper {
+        if ($this->source === export_form::SOURCE_SITE) {
+            return policy_export::site_settings_source();
+        }
+        [$xml, $name] = $this->source_xml();
+        return presetshelper::from_xml($xml, $name);
+    }
+
+    /**
+     * The XML of a stored preset or of the current user's own upload, read again.
      *
      * @return array{0: string, 1: string} The XML and the source's name.
-     * @throws moodle_exception export_nosource, export_nopreset, export_uploadgone or export_toolarge; the same
-     *     export_uploadgone for a draft that is gone and for one of another user, so the answer tells nothing of others.
+     * @throws moodle_exception export_nosource (the site's own settings included, which {@see self::source()} builds),
+     *     export_nopreset, export_uploadgone or export_toolarge; the same export_uploadgone for a draft that is gone and
+     *     for one of another user, so the answer tells nothing of others.
      */
     public function source_xml(): array {
         [$xml, $this->sourcename] = match ($this->source) {
-            export_form::SOURCE_SITE => policy_export::site_settings_xml(),
             export_form::SOURCE_PRESET => $this->preset_xml(),
             export_form::SOURCE_UPLOAD => $this->uploaded_xml(),
             default => throw new moodle_exception('export_nosource', 'tool_configascode'),
@@ -355,8 +378,7 @@ final class export_request {
         if (!policy_export::is_valid_environment($this->environment)) {
             throw new moodle_exception('export_invalidenvironment', 'tool_configascode');
         }
-        [$xml, $name] = $this->source_xml();
-        return export_table::from_source($xml, $name, $this->environment);
+        return export_table::from_rules($this->source(), $this->environment);
     }
 
     /**
@@ -389,6 +411,23 @@ final class export_request {
             array_keys($fields),
             $fields
         );
+    }
+
+    /**
+     * Logs an export the page shows or sends: a state with a result, a preview or a download. A state without one, a
+     * refused step or a link, logs nothing.
+     *
+     * @param array $state A state of {@see self::handle()} or {@see self::start()}.
+     * @return void
+     */
+    public static function log_export(array $state): void {
+        if ($state['result'] === null) {
+            return;
+        }
+        \tool_configascode\event\policy_exported::create([
+            'context' => \context_system::instance(),
+            'other' => $state['request']->event_other($state['result']['environment'], $state['file']),
+        ])->trigger();
     }
 
     /**

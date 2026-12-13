@@ -76,6 +76,16 @@ class dashboard_file {
         'FORMAT_MARKDOWN' => FORMAT_MARKDOWN,
     ];
 
+    /** The settings the Text block's edit form stores, the only ones a file may give it. */
+    public const HTML_KEYS = ['title', 'text', 'format', 'classes'];
+
+    /**
+     * CSS class names separated by spaces, as the Text block prints its 'classes' into a class attribute when
+     * $CFG->block_html_allowcssclasses is on: its form stores PARAM_TEXT, which keeps quotes and angle brackets. A space
+     * must part two names, so a text has one way to match and a long refused one cannot backtrack past the limit.
+     */
+    public const HTML_CLASSES = '/^ *(?:-?[A-Za-z_][A-Za-z0-9_-]*(?: +-?[A-Za-z_][A-Za-z0-9_-]*)*)? *$/D';
+
     /** The placeholder core stores for a file of the block's own area: such a text cannot travel. */
     public const PLUGINFILE = '@@PLUGINFILE@@';
 
@@ -445,6 +455,35 @@ class dashboard_file {
             return self::config_error($entry['config']);
         }
         return null;
+    }
+
+    /**
+     * Whether a block's settings are outside the ones its own edit form stores, for the blocks whose settings the run writes
+     * with no form of theirs: the Text block. The one rule of the run ({@see initial_dashboard::plan()}) and the export
+     * ({@see initial_dashboard::export()}), so a block the export offers is one the run writes.
+     *
+     * @param string $block The block's name.
+     * @param array $config Its settings, inside the grammar of {@see self::config_error()}.
+     * @return bool
+     */
+    public static function block_config_refused(string $block, array $config): bool {
+        if ($block !== 'html') {
+            return false;
+        }
+        if (array_diff(array_keys($config), self::HTML_KEYS) !== []) {
+            return true;
+        }
+        foreach (['title', 'text', 'classes'] as $key) {
+            if (array_key_exists($key, $config) && !is_string($config[$key])) {
+                return true;
+            }
+        }
+        $format = $config['format'] ?? FORMAT_HTML;
+        if (!(is_string($format) || is_int($format)) || !in_array((string)$format, self::FORMATS, true)) {
+            return true;
+        }
+        $classes = $config['classes'] ?? '';
+        return strlen($classes) > 255 || preg_match(self::HTML_CLASSES, $classes) !== 1;
     }
 
     /**

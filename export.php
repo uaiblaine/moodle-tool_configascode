@@ -51,12 +51,8 @@ if ($step !== '') {
 }
 ['request' => $request, 'table' => $table, 'result' => $result, 'file' => $file, 'dashboard' => $dashboard] = $state;
 
+export_request::log_export($state);
 if ($result !== null) {
-    \tool_configascode\event\policy_exported::create([
-        'context' => context_system::instance(),
-        'other' => $request->event_other($result['environment'], $file),
-    ])->trigger();
-
     if ($file === export_request::FILE_DASHBOARD) {
         header('X-Content-Type-Options: nosniff');
         send_file($dashboard['text'], $dashboard['export']['file']['file'], 0, 0, true, true, 'text/plain');

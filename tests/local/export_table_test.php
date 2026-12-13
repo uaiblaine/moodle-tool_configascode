@@ -63,7 +63,7 @@ final class export_table_test extends advanced_testcase {
         }
         $xml = '<?xml version="1.0"?><PRESET><ADMIN_SETTINGS>' . $settings . '</ADMIN_SETTINGS><PLUGINS>' . $plugins
             . '</PLUGINS></PRESET>';
-        $rules = new presetshelper(policy_export::source_file($xml, 'Site preset'));
+        $rules = presetshelper::from_xml($xml, 'Site preset');
         $reader = new testable_policy_reader($rules);
         $reader->directory = make_request_directory();
         foreach ($files as $name => $text) {
@@ -862,7 +862,7 @@ final class export_table_test extends advanced_testcase {
         $this->setAdminUser();
         set_config('backup_auto_hour', 2, 'backup');
         set_config('backup_auto_minute', 7, 'backup');
-        $table = export_table::from_source(...[...policy_export::site_settings_xml(), 'Production']);
+        $table = export_table::from_rules(policy_export::site_settings_source(), 'Production');
         $rows = self::rows($table->get_table());
 
         $hour = $rows['s:backup/backup_auto_hour'];
@@ -923,7 +923,7 @@ final class export_table_test extends advanced_testcase {
             [$plugin, $setting] = explode('/', $name);
             set_config($setting, $value, ($plugin === 'none') ? null : $plugin);
         }
-        $table = export_table::from_source(...[...policy_export::site_settings_xml(), 'Production']);
+        $table = export_table::from_rules(policy_export::site_settings_source(), 'Production');
         $rows = self::rows($table->get_table());
 
         $choices = [];

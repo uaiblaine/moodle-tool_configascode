@@ -396,6 +396,31 @@ final class initial_apply_page_dashboard_test extends advanced_testcase {
     }
 
     /**
+     * A Text block whose text holds markup gets a review note on the preview, its excerpt printed as text; the control, a
+     * Text block of plain words, gets none.
+     */
+    public function test_markup_in_a_text_block_is_noted_for_review_and_escaped(): void {
+        global $OUTPUT;
+        $url = new \moodle_url('/admin/tool/configascode/applyinitial.php');
+        $section = function () use ($url): array {
+            return initial_apply_page::dashboard_context(
+                initial_apply_page::handle_dashboard($this->engine(), initial_dashboard::MODE_RESET),
+                $url
+            );
+        };
+
+        $this->file("['block' => 'html', 'config' => ['title' => 'Plain', 'text' => 'Plain words only.']]");
+        $this->assertSame([], $section()['reviews']);
+
+        $this->file("['block' => 'html', 'config' => ['title' => 'Script', 'text' => '<script>alert(1)</script>']]");
+        $context = $section();
+        $this->assertCount(1, $context['reviews']);
+        $html = $OUTPUT->render_from_template('tool_configascode/applyinitial_dashboard', $context);
+        $this->assertStringContainsString('&lt;script&gt;alert(1)&lt;/script&gt;', $html);
+        $this->assertStringNotContainsString('<script>alert(1)', $html);
+    }
+
+    /**
      * A node that may not apply says why in the section, as the settings part does, and offers no button; the control,
      * an accepted node, offers it.
      */

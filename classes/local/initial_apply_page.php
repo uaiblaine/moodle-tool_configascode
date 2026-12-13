@@ -406,6 +406,7 @@ final class initial_apply_page {
             'cards' => [],
             'haslegend' => false,
             'markers' => [],
+            'reviews' => [],
             'canresetusers' => false,
             'usercopiestext' => '',
             'canapply' => false,
@@ -445,6 +446,12 @@ final class initial_apply_page {
                             'title' => $block['title'],
                             'markers' => implode(' ', $block['markers']),
                         ])];
+                    }
+                    if ($block['markup']) {
+                        $context['reviews'][] = ['text' => dashboard_text::review_line(
+                            $block['title'],
+                            (string)$block['config']['text']
+                        )];
                     }
                 }
             }

@@ -29,8 +29,9 @@ namespace tool_configascode\local;
  * left anywhere else (text, a malformed tag, an unquoted URL) is replaced by its marker in place. The last pass makes the
  * promise hold whatever the HTML looks like: no @@PLUGINFILE@@ is left.
  *
- * A marker's name is the file's base name, URL-decoded, without control characters or brackets, escaped for HTML: the
- * text is HTML and the name comes from a file somebody uploaded.
+ * A marker's name is the base name of the URL-decoded path, without control, format or bracket characters, escaped for
+ * HTML: the text is HTML and the name comes from a file somebody uploaded. A marker found again carries no control or
+ * format character either, whatever entity the text spelled one with: the command line and the task log print it.
  *
  * @package     tool_configascode
  * @copyright   2026 Anderson Blaine
@@ -48,6 +49,9 @@ final class dashboard_markers {
 
     /** One attribute of a tag: name, and a quoted or unquoted value. */
     private const ATTRIBUTE = '\s+[^\s"\'>\/=]+(?:\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s"\'=<>\x60]+))?';
+
+    /** Control and format characters (C0, C1, bidirectional marks and overrides), which no printed name keeps. */
+    private const CONTROL = '/[\p{Cc}\p{Cf}]+/u';
 
     /** A file reference: the placeholder and its path, up to a quote, space, bracket or the tag's end. */
     private const REFERENCE = '@@PLUGINFILE@@[^\s"\'<>()]*';
@@ -178,8 +182,10 @@ final class dashboard_markers {
     private static function name(string $reference): string {
         $path = substr($reference, strlen(dashboard_file::PLUGINFILE));
         $path = preg_split('/[?#]/', $path)[0];
-        $name = rawurldecode(basename(str_replace('\\', '/', $path)));
-        $name = preg_replace('/[\x00-\x1f\x7f\[\]]+/u', '', $name) ?? '';
+        // Decoded first, so an encoded slash or backslash cannot carry a directory into the name.
+        $path = str_replace('\\', '/', rawurldecode($path));
+        $name = mb_convert_encoding(basename($path), 'UTF-8', 'UTF-8');
+        $name = preg_replace('/[\p{Cc}\p{Cf}\[\]]+/u', '', $name) ?? '';
         $name = trim(\core_text::substr($name, 0, self::MAX_NAME));
         return ($name === '') ? get_string('dashboard_markerunnamed', 'tool_configascode') : $name;
     }
@@ -202,6 +208,13 @@ final class dashboard_markers {
             }
         }
         preg_match_all('/' . implode('|', array_unique($patterns)) . '/u', $text, $found, PREG_OFFSET_CAPTURE);
-        return array_map(fn(array $match): string => html_entity_decode($match[0], ENT_QUOTES | ENT_HTML5, 'UTF-8'), $found[0]);
+        return array_map(
+            fn(array $match): string => preg_replace(
+                self::CONTROL,
+                '',
+                html_entity_decode($match[0], ENT_QUOTES | ENT_HTML5, 'UTF-8')
+            ) ?? '',
+            $found[0]
+        );
     }
 }
