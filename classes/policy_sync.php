@@ -155,8 +155,9 @@ class policy_sync {
             set_config(self::CONFIG_ENV, $environment, self::PLUGIN);
             unset_config(self::CONFIG_HASH, self::PLUGIN);
             add_to_config_log(self::CONFIG_ENV, $previous, $environment, self::PLUGIN);
-            // A new site's initial plugin lists wait for this acceptance: run them at the next cron.
+            // A new site's initial plugin lists and Dashboard wait for this acceptance: run them at the next cron.
             \tool_configascode\task\apply_initial_plugins_task::bring_forward();
+            \tool_configascode\task\apply_initial_dashboard_task::bring_forward();
             return $environment;
         } finally {
             $lock->release();

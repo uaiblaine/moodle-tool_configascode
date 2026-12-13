@@ -17,7 +17,8 @@
 /**
  * Applies the initial settings of this node's environment to the installed site.
  *
- * Without --run it only prints what would happen. It runs as the main administrator, whose name config_log keeps.
+ * Without --run it only prints what would happen. It runs as the main administrator, whose name config_log keeps. With
+ * --dashboard it applies the initial Dashboard file instead of the settings, through the same engine as the page.
  *
  * @package     tool_configascode
  * @copyright   2026 Anderson Blaine
@@ -28,11 +29,13 @@ define('CLI_SCRIPT', true);
 require(__DIR__ . '/../../../../config.php');
 require_once($CFG->libdir . '/clilib.php');
 
+use tool_configascode\local\dashboard_text;
 use tool_configascode\local\initial_apply;
 use tool_configascode\local\initial_apply_page;
+use tool_configascode\local\initial_dashboard;
 
 [$options, $unrecognized] = cli_get_params(
-    ['help' => false, 'run' => false, 'mode' => initial_apply::MODE_MISSING],
+    ['help' => false, 'run' => false, 'mode' => initial_apply::MODE_MISSING, 'dashboard' => false, 'reset-users' => false],
     ['h' => 'help']
 );
 if ($unrecognized) {
@@ -43,9 +46,41 @@ if ($options['help']) {
     exit(0);
 }
 
+// Every user's Dashboard is reset only from a Dashboard run in reset mode, never implied by another option.
+if ($options['reset-users'] && (!$options['dashboard'] || $options['mode'] !== initial_dashboard::MODE_RESET)) {
+    cli_error(get_string('cli_applyinitial_resetusers', 'tool_configascode'), 2);
+}
+
 \core\session\manager::set_user(get_admin());
-$apply = new initial_apply();
 $mode = (string)$options['mode'];
+
+if ($options['dashboard']) {
+    $dashboard = new initial_dashboard();
+    $resetusers = (bool)$options['reset-users'];
+    try {
+        $plan = $dashboard->plan($mode, $resetusers);
+        if ($plan['refusal'] !== null) {
+            cli_error($plan['refusal'], 1);
+        }
+        cli_heading(get_string('applyinitial', 'tool_configascode'));
+        foreach (dashboard_text::plan_lines($plan) as $line) {
+            cli_writeln($line);
+        }
+        if (!$options['run']) {
+            cli_writeln(get_string('dashboard_dryrun', 'tool_configascode', dashboard_text::writes($plan)));
+            exit(0);
+        }
+        $result = $dashboard->apply($mode, $resetusers, $plan['hash']);
+    } catch (\moodle_exception $e) {
+        cli_error($e->getMessage(), 1);
+    }
+    foreach (dashboard_text::result_lines($result) as $line) {
+        cli_writeln($line);
+    }
+    exit(0);
+}
+
+$apply = new initial_apply();
 try {
     $plan = $apply->plan($mode);
     if ($plan['refusal'] !== null) {

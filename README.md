@@ -31,6 +31,8 @@ What an administrator needs to know before installing it:
 - **Adhoc task:** "Apply the initial plugin lists", queued once when the site itself is installed and run at
   the first cron after it (see [Initial plugin lists](#initial-plugin-lists)); it records when it applied them
   in `tool_configascode/initialpluginsapplied`, a value of the plugin that is not on the settings page.
+  "Apply the initial Dashboard" is queued the same way (see [Initial Dashboard](#initial-dashboard)) and
+  records its run in `tool_configascode/initialdashboardapplied`.
 - **Dependencies:** none beyond core.
 - **After installing:** add the `applypolicy.php` include to `config.php`, before the line that
   requires `lib/setup.php` (see [Enable the policy loader](#enable-the-policy-loader)); without it the
@@ -380,10 +382,68 @@ $initialdenylist[] = 'mod_lti';
   the hourly allowlist task then applies the forced lists, which win.
 - Nothing is applied on a PHPUnit or Behat site.
 
+#### Initial Dashboard
+`policy/<environment>.dashboard.php` holds the blocks of the default Dashboard and of the default My courses page
+(the pages a user sees until they edit their own). There is no common file: each environment has its own.
+
+```php
+$dashboard['__default']['content'] = [
+    ['block' => 'html', 'config' => ['title' => 'Welcome', 'text' => '<p>Start here.</p>', 'format' => FORMAT_HTML]],
+    ['block' => 'myoverview'],
+];
+$dashboard['__default']['side-post'] = [
+    ['block' => 'calendar_upcoming'],
+    ['block' => 'recentlyaccesseditems', 'visible' => false],
+];
+$dashboard['__courses'] = [];
+```
+
+- `__default` is the default Dashboard and `__courses` the default My courses page; a page the file leaves out is
+  left as it is, and a page written `[]` is emptied. Blocks are listed per region, in order; each entry has
+  `block` (the block's name without `block_`), and optionally `visible` (`false` hides it) and `config` (its
+  settings: text, numbers, `true`, `false`, `null`, the `FORMAT_` constants and arrays two levels deep).
+- The plugin reads the file as text, never running it. Anything else in it (another key, a page or region written
+  twice, a function call, a text holding `@@PLUGINFILE@@`, a file over 1 MB) makes the whole file unreadable: no
+  page is written and the run names the line.
+- A block this site cannot add is skipped and listed: not installed, disabled, not allowed on the Dashboard, a
+  second one of a kind that allows one per page, or settings its own code saves (only the Text block and blocks
+  that keep core's way of saving settings take `config`).
+- **Missing** (`--mode=missing`) writes a page only while it still holds core's own blocks, by name, region and
+  order (a block of them hidden or given settings still counts as core's own). **Reset** (`--mode=reset`) replaces
+  every page of the file that differs from it. Blocks the theme requires are never touched.
+- `--reset-users`, with `--mode=reset` only, then resets every user's own Dashboard to the new default, as
+  **Reset Dashboard for all users** does; it cannot be undone. The dry run counts those Dashboards.
+- A Text block can hold an upload marker such as `[Image to upload: banner.png]` where the source site had a file:
+  the run lists each such block so the file can be uploaded by hand.
+
+```bash
+sudo -u www-data env ENV=prod php admin/tool/configascode/cli/applyinitial.php --dashboard --mode=reset --run
+```
+
+The same run has a page: the **Apply initial settings** page shows, under the settings, a section **Default
+Dashboard and My courses page** with its own preview and button. In missing mode it lists each page, what it holds
+now and what happens to it; in reset mode it draws each page now and after the run, region by region. Ticking
+**Also reset every user's own Dashboard** (reset mode only) asks again on a page of its own, with the number of
+Dashboards, before anything is written. The file itself comes from the **Export** page: its source **The default
+Dashboard and My courses page** shows each page block by block, lets each block be in the export or left out and
+each page be left out of the file, says which blocks cannot be exported and why (a block whose settings hold a secret never is: secrets stay in
+`config.php`), and warns before an export that
+holds a Text block; the last step shows `<environment>.dashboard.php`, compared with the deployed one, to copy or
+download.
+
+- It follows the rules of the other initial runs: `moodle/site:config`, `applypolicy.php` in `config.php`, the
+  node's environment accepted, the synchronisation lock, and a run writes only what its preview showed.
+- Installing the site queues the adhoc task **Apply the initial Dashboard**
+  (`\tool_configascode\task\apply_initial_dashboard_task`), in missing mode and never resetting users' Dashboards:
+  the file is the accepted environment's, accepted only after the install. It waits as the initial plugin lists
+  do, is brought forward by `cli/acceptenvironment.php --run`, records its run in
+  `tool_configascode/initialdashboardapplied` and never runs again. Nothing is applied on a PHPUnit or Behat site.
+
 What the initial layer does not do:
 
-- The apply page and `cli/applyinitial.php` apply settings only, never the initial plugin lists; the export page
-  writes the initial denylist, not the allowlist. The initial Dashboard is not covered.
+- The apply page and `cli/applyinitial.php` without `--dashboard` apply settings only, never the initial plugin
+  lists or the Dashboard; the settings part of the apply page never writes the Dashboard, which has its own
+  section and button; the export page writes the initial denylist, not the allowlist.
 - `cli/convertpresets.php` writes forced policies only; initial files come from the export page.
 - The status check does not report the initial files.
 - A setting both forced and initial takes the forced value.

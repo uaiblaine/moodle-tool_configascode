@@ -1,0 +1,39 @@
+{{!
+    This file is part of Moodle - http://moodle.org/
+
+    Moodle is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Moodle is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+}}
+{{!
+    @template tool_configascode/export_dashboard_choice
+
+    A yes or no choice of the Dashboard source's blocks step: two real radios drawn as a button group, keyboard usable,
+    posted without JavaScript.
+
+    Example context (json):
+    {
+        "name": "blocks[12]",
+        "label": "Welcome: in the export or left out",
+        "in": true,
+        "yes": "In the export",
+        "no": "Leave out",
+        "idyes": "tool_configascode-dashboard-block-12-in",
+        "idno": "tool_configascode-dashboard-block-12-out"
+    }
+}}
+<div class="btn-group btn-group-sm flex-shrink-0" role="radiogroup" aria-label="{{label}}">
+    <input type="radio" class="btn-check" name="{{name}}" value="1" id="{{idyes}}"{{#in}} checked{{/in}}>
+    <label class="btn btn-outline-primary" for="{{idyes}}">{{yes}}</label>
+    <input type="radio" class="btn-check" name="{{name}}" value="0" id="{{idno}}"{{^in}} checked{{/in}}>
+    <label class="btn btn-outline-primary" for="{{idno}}">{{no}}</label>
+</div>

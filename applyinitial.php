@@ -18,7 +18,10 @@
  * Apply the initial settings of this node's environment to the site: a table of what would happen, then the run.
  *
  * The preview is a GET and writes nothing. The run is a POST with the session key and the hash of the plan shown, and
- * {@see \tool_configascode\local\initial_apply} computes everything again: no value is taken from the post.
+ * {@see \tool_configascode\local\initial_apply} computes everything again: no value is taken from the post. The
+ * default Dashboard and My courses page have their own section, preview and POST ('action' = 'dashboard', see
+ * {@see \tool_configascode\local\initial_apply_page::handle_dashboard()}); resetting every user's Dashboard asks on
+ * a confirmation step first.
  *
  * @package     tool_configascode
  * @copyright   2026 Anderson Blaine
@@ -30,14 +33,26 @@ require_once($CFG->libdir . '/adminlib.php');
 
 use tool_configascode\local\initial_apply;
 use tool_configascode\local\initial_apply_page;
+use tool_configascode\local\initial_dashboard;
 
 // Requires moodle/site:config, the capability the page is registered with in settings.php.
 admin_externalpage_setup('tool_configascode_applyinitial');
 
 $url = new moodle_url('/admin/tool/configascode/applyinitial.php');
-$context = initial_apply_page::context(initial_apply_page::handle(new initial_apply()), $url);
+$settings = initial_apply_page::handle(new initial_apply());
+$dashboard = initial_apply_page::handle_dashboard(new initial_dashboard(), $settings['mode']);
 
 echo $OUTPUT->header();
 echo $OUTPUT->heading(get_string('applyinitial', 'tool_configascode'));
-echo $OUTPUT->render_from_template('tool_configascode/applyinitial', $context);
+if ($dashboard['confirm'] !== null) {
+    // Resetting every user's Dashboard cannot be undone: the page asks on its own step, which the server checks.
+    echo $OUTPUT->render_from_template(
+        'tool_configascode/applyinitial_confirm',
+        initial_apply_page::confirm_context($dashboard['confirm'], $url)
+    );
+} else {
+    $context = initial_apply_page::context($settings, $url);
+    $context['dashboard'] = initial_apply_page::dashboard_context($dashboard, $url);
+    echo $OUTPUT->render_from_template('tool_configascode/applyinitial', $context);
+}
 echo $OUTPUT->footer();

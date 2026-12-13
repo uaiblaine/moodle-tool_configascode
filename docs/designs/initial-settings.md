@@ -1,8 +1,7 @@
 # Initial settings beside forced policies (proposal, 2026-12-10)
 
-Status (2026-12-11, version 2026121103): **I1, I2 and I3 are built, with the initial plugin lists of decision 3; I4
-is not.** "As built" notes under each
-step say where the code differs from the proposal. Decisions asked of the owner are in the last section.
+Status (2026-12-13, version 2026121300): **I1, I2, I3 and I4 are built, with the initial plugin lists of decision
+3.** "As built" notes under each step say where the code differs from the proposal. Decisions asked of the owner are in the last section.
 
 ## The question
 
@@ -230,15 +229,20 @@ hook. Only the settings around the page are settings, and they belong to I1: `en
   ];
   ```
 
-- **At install**: the plugin's `db/install.php` replaces core's seeded blocks with the file's. It runs
-  after them: core seeds the system blocks when the `block` plugins are first installed
-  (`upgrade_plugins('block')`), and the `tool` type installs after `block`. The site is born with its
-  Dashboard, as it is born with its settings, provided `ENV` is set during the install.
+- **At install**: the plugin's `db/install.php` queues the adhoc task `apply_initial_dashboard_task`,
+  which applies the file in missing mode, never resetting users' Dashboards, at the first cron after the
+  node's environment is accepted (`policy_sync::accept_environment()` brings a waiting run forward), as
+  the initial plugin lists are applied. Not the install step itself: the file is the accepted
+  environment's, and the environment is accepted only after the install (`cli/acceptenvironment.php`),
+  so an install step would either refuse every time or read a file nobody accepted. Core's seeded blocks
+  are there by then: core seeds them when the `block` plugins are first installed
+  (`upgrade_plugins('block')`), before any `tool` plugin. The task records its run in
+  `tool_configascode/initialdashboardapplied` and never runs again.
 - **On a site that exists**: the apply command and page of I2, with the same two modes for the page as
   a whole. **Missing only** writes the file's blocks only while the default page still holds core's seeded
   set unchanged (compared by block names, regions and order only: a block hidden, or with its settings
   changed, in core's place still counts as core's); otherwise it reports the page as edited and writes
-  nothing. **Reset** replaces every block of the default page with the file's. Either mode may
+  nothing. **Reset** replaces every block of the default page with the file's. Reset mode only may
   then run core's "Reset Dashboard for all users" (`my_reset_page_for_all_users()`), a separate choice on
   the page and a flag on the command, never implied: it removes every user's own blocks. Every block is
   added through `block_manager::add_block()` and its settings through the block's own `instance_config_save()`,
@@ -264,6 +268,18 @@ hook. Only the settings around the page are settings, and they belong to I1: `en
 - **Cluster**: the file is code deployed with the plugin; the apply writes the shared database under the
   same lock as I2 and purges nothing node-local (core caches no block instance outside a request).
 
+As built (2026-12-13): the engine is `classes/local/initial_dashboard.php` (file grammar in
+`classes/local/dashboard_file.php`, markers in `classes/local/dashboard_markers.php`), shared by
+`cli/applyinitial.php --dashboard`, the install task and the two pages. The apply section lives in
+`applyinitial.php` and `classes/local/initial_apply_page.php::handle_dashboard()`: its own POST
+(`action=dashboard`, mode, hash, `resetusers`), so the settings' post never reaches it; ticking the reset of
+users' Dashboards answers first with a server-rendered confirmation (`applyinitial_confirm`) carrying the hash of
+the plan that resets them, and only that confirmation, posted with `confirm`, writes. The export source is the
+fourth radio of `export.php`, handled by `classes/local/export_request.php::handle_dashboard()` and drawn by
+`classes/local/export_page.php` (Blocks step, then the preview with Copy and Download); the pages decide nothing
+and every choice is judged by `initial_dashboard::render()`. The blocks step starts from the site's blocks (every
+exportable block in) and compares them with the deployed file, rather than loading the file's choices.
+
 ## What a cold node and a fresh cron do
 
 - The initial files are code deployed with the plugin to every node, like the policies; every node
@@ -288,7 +304,7 @@ hook. Only the settings around the page are settings, and they belong to I1: `en
 | I1 (built, without the status check rows) | `applydefaults.php`, `policy/*.initial.php` stubs, helper for the path, status check rows, README | 2 (no SQL, no install.xml), tests through `admin_setting::get_defaultsetting()` and `admin_apply_default_settings()` on a tree built with the include |
 | I2 (built) | command and page, two modes, lock, `config_log`, refusals | 3 (writes configuration, capabilities), `secure-by-design` first |
 | I3 (built on the page, per setting; no CLI option) | converter output mode, page choice | 2 |
-| I4 (not built) | dashboard file, install step, apply and export of the default pages, refusals of non-portable block settings | 3 (writes block instances, an install step), `secure-by-design` first |
+| I4 (built) | dashboard file, install step, apply and export of the default pages, refusals of non-portable block settings | 3 (writes block instances, an install step), `secure-by-design` first |
 
 No table is needed: the stored values are core's rows, and the record of each application is
 `config_log`.

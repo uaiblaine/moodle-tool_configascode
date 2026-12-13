@@ -43,11 +43,14 @@ $string['apply_fullvalue'] = 'Valor completo';
 $string['apply_group_skip'] = 'Não serão gravadas ({$a})';
 $string['apply_group_unchanged'] = 'Sem alteração ({$a})';
 $string['apply_group_write'] = 'Serão gravadas ({$a})';
+$string['apply_initial_dashboard_task'] = 'Aplicar o Painel inicial';
 $string['apply_initial_plugins_task'] = 'Aplicar as listas iniciais de plugins';
 $string['apply_mode'] = 'O que aplicar';
 $string['apply_mode_missing'] = 'Só as configurações ausentes';
+$string['apply_mode_missing_dashboard'] = 'Uma página padrão só é gravada enquanto ainda tem os blocos do próprio Moodle.';
 $string['apply_mode_missing_desc'] = 'Grava o valor inicial onde a configuração não tem nenhum e mantém os valores salvos. Como na página dela, gravar uma configuração pode alterar outras relacionadas.';
 $string['apply_mode_reset'] = 'Redefinir';
+$string['apply_mode_reset_dashboard'] = 'Substitui todos os blocos das páginas padrão.';
 $string['apply_mode_reset_desc'] = 'Grava todos os valores iniciais, substituindo o que foi salvo depois.';
 $string['apply_nofiles'] = 'Não há configurações iniciais implantadas para o ambiente {$a}.';
 $string['apply_nothing'] = 'Não há nada a gravar neste modo.';
@@ -71,6 +74,7 @@ $string['applyinitial_intro'] = 'O core lê os arquivos iniciais só para config
 $string['applyrefused'] = 'As configurações iniciais não foram aplicadas. {$a}';
 $string['applyrefused_changed'] = 'As configurações iniciais não foram aplicadas: já não são as que a pré-visualização mostrou. Confira a tabela novamente.';
 $string['applyrefused_mode'] = 'Escolha o que aplicar: só as configurações ausentes ou redefinir.';
+$string['applyrefused_resetusers'] = 'O Painel próprio de cada usuário só é redefinido com o Painel inicial no modo redefinir.';
 $string['applyrefused_unreadfile'] = 'Não foi possível ler {$a}, então nada pode ser aplicado.';
 $string['applyrefused_unreadstatement'] = '{$a->file}, linha {$a->line}, tem uma instrução que não dá para acompanhar sem executá-la, e ela pode alterar qualquer configuração.';
 $string['checkconfigascode_check'] = 'Verificação da política de Configuração como código';
@@ -113,12 +117,107 @@ Sem --run, mostra o que aconteceria e não grava nada.
 Opções:
 --mode=missing  Grava só as configurações sem valor (padrão).
 --mode=reset    Grava todas as configurações que os arquivos iniciais declaram.
+--dashboard     Aplica o arquivo do Painel inicial (<ambiente>.dashboard.php) em vez das configurações. Com
+                --mode=missing, uma página padrão só é gravada enquanto ainda tem os blocos do próprio Moodle; com
+                --mode=reset, cada página do arquivo que difere é substituída.
+--reset-users   Só com --dashboard e --mode=reset: depois de gravar o Painel padrão, redefine o Painel próprio de cada
+                usuário, como faz "Redefinir o Painel para todos os usuários". Não pode ser desfeito.
 --run           Aplica.
 -h, --help      Mostra esta ajuda.
 
-Exemplo:
-$ sudo -u www-data env ENV=prod php admin/tool/configascode/cli/applyinitial.php --mode=reset';
+Exemplos:
+$ sudo -u www-data env ENV=prod php admin/tool/configascode/cli/applyinitial.php --mode=reset
+$ sudo -u www-data env ENV=prod php admin/tool/configascode/cli/applyinitial.php --dashboard --mode=reset --reset-users';
+$string['cli_applyinitial_resetusers'] = '--reset-users exige --dashboard e --mode=reset.';
 $string['cli_convertpresets_heading'] = 'Converter uma predefinição de administração do site em um arquivo de política da Configuração como código';
+$string['dashboard_action_create'] = 'Gravar os blocos do arquivo (a página ainda tem os blocos do próprio Moodle)';
+$string['dashboard_action_keep'] = 'Manter: a página foi editada. Escolha redefinir para substituí-la.';
+$string['dashboard_action_nopage'] = 'Não gravada: este site não tem essa página';
+$string['dashboard_action_replace'] = 'Substituir';
+$string['dashboard_action_same'] = 'Já definida';
+$string['dashboard_after'] = 'Depois';
+$string['dashboard_badge_create'] = 'Gravar';
+$string['dashboard_badge_keep'] = 'Manter';
+$string['dashboard_badge_nopage'] = 'Não gravada';
+$string['dashboard_badge_replace'] = 'Substituir';
+$string['dashboard_blockadded'] = '{$a} (novo)';
+$string['dashboard_blockhidden'] = '{$a} (oculto)';
+$string['dashboard_blockmoved'] = '{$a} (movido)';
+$string['dashboard_blockremoved'] = '{$a} (removido)';
+$string['dashboard_chipskipped'] = '{$a->title}: {$a->reason}, ignorado';
+$string['dashboard_col_infile'] = 'No arquivo';
+$string['dashboard_col_now'] = 'Agora';
+$string['dashboard_col_page'] = 'Página';
+$string['dashboard_col_result'] = 'O que acontece';
+$string['dashboard_confirm_body'] = 'O Painel padrão é substituído e, em seguida, o Painel de cada um dos {$a} usuários que alteraram o seu é excluído. Eles perdem os blocos que adicionaram e recomeçam a partir da nova página padrão.';
+$string['dashboard_confirm_continue'] = 'Substituir e redefinir {$a} Painéis';
+$string['dashboard_confirm_title'] = 'Redefinir {$a} Painéis?';
+$string['dashboard_confirm_undo'] = 'Isto não pode ser desfeito.';
+$string['dashboard_done'] = 'Páginas padrão substituídas: {$a->pages}. Painéis redefinidos: {$a->users}.';
+$string['dashboard_dryrun'] = 'Nada foi gravado. Execute novamente com --run para gravar as páginas padrão: {$a}.';
+$string['dashboard_emptypage'] = 'nenhum bloco';
+$string['dashboard_heading'] = 'Painel padrão e página Meus cursos';
+$string['dashboard_infile'] = 'Blocos: {$a}';
+$string['dashboard_intro'] = 'De {$a}. Usuários que nunca alteraram o Painel veem os novos blocos na hora; os que alteraram mantêm o seu até que o Painel deles seja redefinido.';
+$string['dashboard_legend_added'] = 'Adicionado';
+$string['dashboard_legend_moved'] = 'Movido';
+$string['dashboard_legend_removed'] = 'Removido';
+$string['dashboard_legend_rewrite'] = 'Todos os blocos são gravados de novo, então um bloco que fica perde o que foi definido nele aqui e recebe as configurações do arquivo.';
+$string['dashboard_markerfile'] = '[Arquivo a enviar: {$a}]';
+$string['dashboard_markerimage'] = '[Imagem a enviar: {$a}]';
+$string['dashboard_markers'] = 'a fazer: {$a->title} tem {$a->count} marcador(es) de envio; envie cada arquivo manualmente onde está o seu marcador: {$a->markers}';
+$string['dashboard_markersafter'] = 'Depois da substituição, {$a->title} mostra {$a->markers}: edite o bloco e envie cada arquivo onde está o seu marcador.';
+$string['dashboard_markersdone'] = '{$a->title} mostra {$a->markers}: edite o bloco e envie cada arquivo onde está o seu marcador.';
+$string['dashboard_markerunnamed'] = 'arquivo sem nome';
+$string['dashboard_nofile'] = '{$a} não está implantado: não há Painel inicial a aplicar.';
+$string['dashboard_note_keep'] = 'A página foi editada. Escolha Redefinir para substituí-la.';
+$string['dashboard_note_nopage'] = 'Este site não tem essa página.';
+$string['dashboard_note_same'] = 'A página tem os blocos do arquivo: nada a gravar.';
+$string['dashboard_nothing'] = 'Não há nada a gravar neste modo.';
+$string['dashboard_now'] = 'Agora';
+$string['dashboard_now_core'] = 'Os do próprio Moodle: {$a} blocos';
+$string['dashboard_now_edited'] = 'Editada desde a instalação: {$a} blocos';
+$string['dashboard_page_courses'] = 'Meus cursos';
+$string['dashboard_page_default'] = 'Painel padrão';
+$string['dashboard_pageline'] = '{$a->name} ({$a->page}): {$a->action}';
+$string['dashboard_refusalintro'] = 'Este nó não pode aplicar as páginas padrão.';
+$string['dashboard_region'] = '{$a->name} ({$a->region})';
+$string['dashboard_region_content'] = 'Conteúdo';
+$string['dashboard_removed'] = 'removidos: {$a}';
+$string['dashboard_resetusers'] = 'Redefinir também o Painel próprio de cada usuário';
+$string['dashboard_resetusers_desc'] = '{$a} usuários alteraram o seu Painel. Os blocos próprios deles são excluídos e eles recomeçam a partir da página padrão. O mesmo que "Redefinir o Painel para todos os usuários" na página do Painel padrão. Meus cursos não tem cópias por usuário.';
+$string['dashboard_run_missing'] = 'Gravar as páginas padrão: {$a}';
+$string['dashboard_run_reset'] = 'Substituir as páginas padrão: {$a}';
+$string['dashboard_skip_configsave'] = 'suas configurações são salvas pelo próprio código, que um arquivo não alimenta';
+$string['dashboard_skip_disabled'] = 'desativado neste site';
+$string['dashboard_skip_multiple'] = 'só cabe um por página';
+$string['dashboard_skip_notallowed'] = 'não pode ser adicionado a esta página';
+$string['dashboard_skip_notinstalled'] = 'não instalado neste site';
+$string['dashboard_skipped'] = 'ignorado: {$a->title} (block_{$a->block}): {$a->reason}';
+$string['dashboard_usercopies_kept'] = 'Painéis próprios dos usuários: mantidos ({$a} alterados; --reset-users os redefine)';
+$string['dashboard_usercopies_reset'] = 'Painéis próprios dos usuários: {$a} redefinidos depois que o Painel padrão for gravado';
+$string['dashboardexport_badchoice'] = 'As escolhas enviadas citam uma página ou um bloco que não pode ser exportado deste site. Carregue os blocos novamente.';
+$string['dashboardexport_reason_config'] = 'Suas configurações têm valores que um arquivo não comporta.';
+$string['dashboardexport_reason_configsave'] = 'Suas configurações são salvas pelo próprio código, que um arquivo não alimenta.';
+$string['dashboardexport_reason_files'] = 'Ele tem arquivos próprios, que não viajam.';
+$string['dashboardexport_reason_notinstalled'] = 'Seu código não está neste site.';
+$string['dashboardexport_reason_records'] = 'Suas configurações citam registros deste site. Adicione o bloco e configure-o novamente no novo site.';
+$string['dashboardexport_reason_secret'] = 'Suas configurações guardam um segredo, que pertence ao config.php e nunca a um arquivo.';
+$string['dashboardexport_reason_undecodable'] = 'Não é possível ler as configurações armazenadas.';
+$string['dashboardexport_unwritable'] = 'Não foi possível gerar o arquivo do Painel a partir destes blocos.';
+$string['dashboardinitial_unread'] = 'Painel inicial não aplicado: {$a}';
+$string['dashboardinitial_wait'] = 'Painel inicial ainda não aplicado; nova tentativa em uma hora ou assim que o ambiente for aceito: {$a}';
+$string['dashboardrefused_resetusersnopage'] = '{$a} não tem um Painel padrão que este site tenha, então os Painéis próprios dos usuários não são redefinidos para ele.';
+$string['dashboardrefused_unread'] = '{$a->file}, linha {$a->line}, não pode ser lido: {$a->reason} Nenhuma página é gravada.';
+$string['dashboardunread_block'] = 'um nome de bloco não é válido.';
+$string['dashboardunread_config'] = 'as configurações de um bloco têm algo que o arquivo não comporta: só texto, números, true, false, null, constantes FORMAT_ e arrays de até dois níveis.';
+$string['dashboardunread_duplicate'] = 'uma página ou região aparece duas vezes, ou uma chave duas vezes no mesmo array.';
+$string['dashboardunread_entry'] = 'uma entrada não é um bloco com \'block\' e, opcionalmente, \'visible\' e \'config\'.';
+$string['dashboardunread_file'] = 'o arquivo é grande demais, um link para fora do diretório de políticas ou não pode ser lido.';
+$string['dashboardunread_page'] = 'a página não é __default nem __courses.';
+$string['dashboardunread_pluginfile'] = 'um texto cita um arquivo enviado em outro site (@@PLUGINFILE@@).';
+$string['dashboardunread_region'] = 'o nome da região não é um que o Moodle armazena.';
+$string['dashboardunread_statement'] = 'não é uma atribuição de $dashboard no formato do arquivo.';
 $string['emptypresetfile'] = 'O arquivo XML da predefinição está vazio: {$a}';
 $string['enforce_plugin_allowlist_task'] = 'Aplicar a lista de plugins permitidos';
 $string['enforce_plugin_allowlist_task_enabled'] = 'Ativar a tarefa que aplica a lista de plugins permitidos';
@@ -143,6 +242,7 @@ $string['export_choicefilter'] = 'Escolha';
 $string['export_choicegroup'] = 'Na exportação: {$a}';
 $string['export_choicesdropped'] = '{$a} das escolhas enviadas não puderam ser restauradas: as configurações delas não estão na tabela, não podem ser exportadas ou não podem ser marcadas assim. Confira a tabela antes de pré-visualizar de novo.';
 $string['export_choose'] = 'Escolher as configurações';
+$string['export_chooseblocks'] = 'Escolher os blocos';
 $string['export_clearfilters'] = 'Limpar os filtros';
 $string['export_clearselection'] = 'Limpar a seleção';
 $string['export_col_choice'] = 'Na exportação';
@@ -159,6 +259,48 @@ $string['export_counter_forced'] = 'Forçadas';
 $string['export_counter_initial'] = 'Iniciais';
 $string['export_counter_leaveout'] = 'Deixadas de fora';
 $string['export_counter_locked'] = 'Não podem ser exportadas';
+$string['export_dashboard_added'] = 'Não está no arquivo implantado';
+$string['export_dashboard_back'] = 'Voltar';
+$string['export_dashboard_backtoblocks'] = 'Voltar aos blocos';
+$string['export_dashboard_blockchoice'] = '{$a}: na exportação ou deixado de fora';
+$string['export_dashboard_blockin'] = 'Na exportação';
+$string['export_dashboard_blockleftout'] = '{$a->page}, {$a->title}: deixado de fora.';
+$string['export_dashboard_blockname'] = '{$a->title} (block_{$a->block})';
+$string['export_dashboard_blockout'] = 'Deixar de fora';
+$string['export_dashboard_cannot'] = 'não pode ser exportado. {$a}';
+$string['export_dashboard_cannotbadge'] = 'Não pode ser exportado';
+$string['export_dashboard_compare_added'] = 'Adicionados: {$a}';
+$string['export_dashboard_compare_moved'] = 'Em outro lugar: {$a}';
+$string['export_dashboard_compare_removed'] = 'Removidos: {$a}';
+$string['export_dashboard_compared'] = 'Comparado com o {$a->file} implantado ({$a->count} blocos): adicionados {$a->added}, removidos {$a->removed}, em outro lugar {$a->moved}.';
+$string['export_dashboard_compareline'] = '{$a->page}: {$a->blocks}';
+$string['export_dashboard_coursesdesc'] = 'uma página para todos';
+$string['export_dashboard_defaultdesc'] = 'página padrão, o ponto de partida de cada usuário';
+$string['export_dashboard_deploy'] = 'Salve o arquivo no diretório policy do plugin em cada nó web, pela implantação que entrega o código. Esta página não grava nada no servidor.';
+$string['export_dashboard_hidden'] = 'Oculto';
+$string['export_dashboard_leftoutsummary'] = 'Deixados de fora do arquivo por escolha: {$a}';
+$string['export_dashboard_markercount'] = 'Arquivos enviados trocados por marcadores: {$a}';
+$string['export_dashboard_markersreplaced'] = '{$a->page}, {$a->title}: arquivos enviados trocados por marcadores no texto: {$a->count}. Envie-os de novo no novo site onde estão os marcadores.';
+$string['export_dashboard_markerwarning'] = '{$a->name} foi enviado a este bloco e não viaja. O texto é exportado com {$a->marker} no lugar dele: envie o arquivo ali no novo site.';
+$string['export_dashboard_moved'] = 'Em outro lugar que no arquivo';
+$string['export_dashboard_nofile'] = 'Nenhum {$a} está implantado ainda: todo bloco que pode ser exportado começa na exportação.';
+$string['export_dashboard_nosettings'] = 'Sem configurações próprias';
+$string['export_dashboard_notexported'] = '{$a->page}, {$a->title}: não exportado. {$a->reason}';
+$string['export_dashboard_pagechoice'] = '{$a}: no arquivo ou deixada de fora';
+$string['export_dashboard_pagein'] = 'No arquivo';
+$string['export_dashboard_pageleftout'] = '{$a}: deixada de fora do arquivo. Aplicar o arquivo deixa esta página como está.';
+$string['export_dashboard_pageout'] = 'Deixar a página de fora';
+$string['export_dashboard_pagesummary'] = '{$a->total} blocos · {$a->in} na exportação · {$a->cannot} não podem ser exportados';
+$string['export_dashboard_preview'] = 'Pré-visualizar o arquivo';
+$string['export_dashboard_removedsince'] = 'Removidos desde o arquivo: {$a}. Listados na pré-visualização.';
+$string['export_dashboard_settings'] = 'Configurações: {$a}';
+$string['export_dashboard_textlimit'] = 'Blocos de texto são exportados sem as imagens e os arquivos enviados. Cada um é trocado no texto por um marcador, como {$a}. Depois de aplicar o arquivo, edite o bloco no novo site e envie o arquivo onde está o marcador.';
+$string['export_dashboard_textmarkers'] = 'Marcadores em {$a->title}: {$a->count}.';
+$string['export_dashboard_travelsummary'] = 'Blocos que não viajam inteiros: {$a}';
+$string['export_dashboard_unread'] = 'O {$a->file} implantado, linha {$a->line}, não pode ser lido: {$a->reason} Os blocos não são comparados com ele.';
+$string['export_dashboard_visible'] = 'Visível';
+$string['export_dashboard_warning'] = 'Antes de exportar: {$a} blocos não viajam inteiros.';
+$string['export_dashboard_warningnone'] = 'Antes de exportar';
 $string['export_defaultsheading'] = 'Uma vez por site, em local/defaults.php';
 $string['export_defaultsintro'] = 'O core lê o arquivo inicial por estas linhas, que o site acrescenta ao seu próprio local/defaults.php. Os valores iniciais passam então a ser os padrões das configurações: gravados quando o Moodle é instalado e quando uma configuração aparece pela primeira vez, e mostrados como "Padrão" na administração. Uma configuração que já tem valor o mantém: este plugin ainda não tem um comando que aplique os valores iniciais a um site existente.';
 $string['export_deploy'] = 'Salve cada arquivo no diretório policy do plugin em cada nó web, pela implantação que entrega o código. Esta página não grava nada no servidor.';
@@ -200,6 +342,7 @@ $string['export_invalidenvironment'] = 'Informe um nome de ambiente com letras, 
 $string['export_keep'] = 'Manter este';
 $string['export_keepall'] = 'Manter todos os valores dos arquivos';
 $string['export_keptall'] = 'Mantendo o valor do arquivo de {$a} configurações.';
+$string['export_kind_dashboard'] = 'Painel inicial';
 $string['export_kind_forced'] = 'Forçada';
 $string['export_kind_initial'] = 'Inicial';
 $string['export_leftoutsummary'] = '{$a} configurações ou seções da origem não podem ser exportadas';
@@ -256,17 +399,21 @@ $string['export_shown'] = '{$a->listed} de {$a->total} configurações listadas'
 $string['export_showselected'] = 'Mostrar as selecionadas';
 $string['export_skipped'] = 'Ignoradas: {$a}. Essas configurações só podem ser forçadas ou deixadas de fora.';
 $string['export_source'] = 'Origem';
+$string['export_source_dashboard'] = 'O Painel padrão e a página Meus cursos';
+$string['export_source_dashboard_desc'] = 'Os blocos com que todo novo usuário começa. Eles viram o arquivo do ambiente, como prod.dashboard.php, aplicado quando um site é instalado e por "Aplicar as configurações iniciais".';
 $string['export_source_help'] = 'Quais configurações viram a política.
 
 * **As configurações atuais deste site**: todas as configurações da administração do site como estão agora, e quais plugins estão habilitados ou desabilitados.
 * **Uma predefinição deste site**: uma das predefinições listadas na página "Predefinições de administração do site". As que vêm com o Moodle ("Starter" e "Full") têm só algumas configurações.
 * **Um arquivo de predefinição enviado**: um arquivo XML exportado de "Predefinições de administração do site" neste site ou em outro.
+* **O Painel padrão e a página Meus cursos**: os blocos das duas páginas padrão, escolhidos bloco a bloco, como o arquivo do ambiente, por exemplo prod.dashboard.php, em vez das configurações.
 
 Quando usar cada uma:
 
 * Para copiar a configuração deste site para outro ambiente, escolha **As configurações atuais deste site**.
 * Para aplicar um conjunto escolhido de configurações, guarde-o como predefinição na página "Predefinições de administração do site" e escolha **Uma predefinição deste site**.
 * Para trazer as configurações de outro site, exporte a predefinição dele lá e escolha **Um arquivo de predefinição enviado**.
+* Para dar a todo novo site o mesmo Painel, escolha **O Painel padrão e a página Meus cursos**.
 
 **Exemplo**: as configurações atuais do site de homologação, exportadas como prod.php.
 
@@ -277,6 +424,7 @@ $string['export_source_upload'] = 'Um arquivo de predefinição enviado';
 $string['export_sourcesummary'] = '{$a->source} · ambiente {$a->environment}';
 $string['export_startedempty'] = 'Começou vazio. Os arquivos implantados de {$a} são ignorados.';
 $string['export_startempty'] = 'Começar vazio';
+$string['export_step_blocks'] = 'Blocos';
 $string['export_step_preview'] = 'Pré-visualização';
 $string['export_step_settings'] = 'Configurações';
 $string['export_step_source'] = 'Origem';

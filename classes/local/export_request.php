@@ -40,6 +40,9 @@ final class export_request {
     /** Step: one file sent as a download. */
     public const STEP_DOWNLOAD = 'download';
 
+    /** The download of the Dashboard file, in 'file' and in the export event. */
+    public const FILE_DASHBOARD = 'dashboard';
+
     /** Largest choices field accepted, in bytes: about 20,000 marked rows. */
     public const MAX_CHOICES_BYTES = 2097152;
 
@@ -104,21 +107,37 @@ final class export_request {
     }
 
     /**
-     * Reads a posted step and does what it asks, short of any output.
+     * The state of the page after the source form, short of any output: the table of settings, or the blocks step for the
+     * Dashboard source.
      *
-     * The session key, the source and the environment come first: a refusal there leaves nothing, and the page shows
-     * the source form. Anything refused after the source was read leaves the table, with the posted choices that can be
-     * restored ({@see export_table::restorable_choices()}) and the reason.
-     *
-     * @param string $step A STEP_ constant; any other value is refused.
-     * @return array An array with 'request' (?self) and 'table' (?export_table), null when the source form is shown;
-     *     'choices' (?array: those posted, or those restored after a refusal; null when the table starts from the
-     *     deployed files); 'result' (?array of {@see export_table::build()}, only for an accepted preview or download);
-     *     'file' (?string, the file to download); 'usefiles' (bool); 'error' (?string, plain text) and 'dropped' (int,
-     *     choices that could not be restored).
+     * @param \stdClass $data The source form's data.
+     * @param ?initial_dashboard $dashboard The engine of the Dashboard source; a seam for tests.
+     * @return array As {@see self::handle()}.
      */
-    public static function handle(string $step): array {
-        $state = [
+    public static function start(\stdClass $data, ?initial_dashboard $dashboard = null): array {
+        $state = self::empty_state();
+        $request = self::from_form($data);
+        if ($request->source === export_form::SOURCE_DASHBOARD) {
+            return self::handle_dashboard($request, self::STEP_TABLE, $dashboard ?? new initial_dashboard(), false);
+        }
+        try {
+            $state['request'] = $request;
+            $state['table'] = $request->table();
+        } catch (moodle_exception $e) {
+            // The converter's own messages name the temporary file on the server; the page says what failed, not where.
+            $state['request'] = null;
+            $state['error'] = export_page::error_message($e);
+        }
+        return $state;
+    }
+
+    /**
+     * The state of a page that shows the source form.
+     *
+     * @return array As {@see self::handle()}.
+     */
+    public static function empty_state(): array {
+        return [
             'request' => null,
             'table' => null,
             'choices' => null,
@@ -127,10 +146,39 @@ final class export_request {
             'usefiles' => true,
             'error' => null,
             'dropped' => 0,
+            'dashboard' => null,
         ];
+    }
+
+    /**
+     * Reads a posted step and does what it asks, short of any output.
+     *
+     * The session key, the source and the environment come first: a refusal there leaves nothing, and the page shows
+     * the source form. Anything refused after the source was read leaves the table, with the posted choices that can be
+     * restored ({@see export_table::restorable_choices()}) and the reason.
+     *
+     * @param string $step A STEP_ constant; any other value is refused.
+     * @param ?initial_dashboard $dashboard The engine of the Dashboard source; a seam for tests.
+     * @return array An array with 'request' (?self) and 'table' (?export_table), null when the source form is shown;
+     *     'choices' (?array: those posted, or those restored after a refusal; null when the table starts from the
+     *     deployed files); 'result' (?array of {@see export_table::build()}, only for an accepted preview or download);
+     *     'file' (?string, the file to download); 'usefiles' (bool); 'error' (?string, plain text); 'dropped' (int,
+     *     choices that could not be restored) and 'dashboard' (null for a settings source, else as
+     *     {@see self::handle_dashboard()} says).
+     */
+    public static function handle(string $step, ?initial_dashboard $dashboard = null): array {
+        $state = self::empty_state();
         try {
             require_sesskey();
             $request = self::from_post();
+        } catch (moodle_exception $e) {
+            $state['error'] = export_page::error_message($e);
+            return $state;
+        }
+        if ($request->source === export_form::SOURCE_DASHBOARD) {
+            return self::handle_dashboard($request, $step, $dashboard ?? new initial_dashboard(), true);
+        }
+        try {
             $table = $request->table();
         } catch (moodle_exception $e) {
             $state['error'] = export_page::error_message($e);
@@ -165,6 +213,119 @@ final class export_request {
             }
         }
         return $state;
+    }
+
+    /**
+     * A step of the Dashboard source: the blocks, the preview of the file or its download.
+     *
+     * The pages are read again on every step and the file is rendered from them by the engine, which refuses any choice
+     * that is not a yes or no for an exportable block or a page of the two ({@see initial_dashboard::render()}): the post
+     * only says which of the offered blocks are in. Every step renders, so the blocks step shown again from the preview
+     * checks the choices it restores.
+     *
+     * @param self $request The request, its source the Dashboard.
+     * @param string $step A STEP_ constant; any other value is refused.
+     * @param initial_dashboard $dashboard The engine.
+     * @param bool $posted Whether the choices come from the post (a later step) or start as the engine's (the source form).
+     * @return array As {@see self::handle()}, with 'dashboard' null when the source form is shown again, else an array with
+     *     'export' ({@see initial_dashboard::export()}), 'choices' ('pages' by page and 'blocks' by block id, each a bool,
+     *     those the page shows) and 'text' (?string, the file, for a preview or a download); for a preview or a download
+     *     'result' holds 'environment' and, for a download, 'file' is {@see self::FILE_DASHBOARD}.
+     */
+    public static function handle_dashboard(self $request, string $step, initial_dashboard $dashboard, bool $posted): array {
+        $state = self::empty_state();
+        if (!policy_export::is_valid_environment($request->environment)) {
+            $state['error'] = get_string('export_invalidenvironment', 'tool_configascode');
+            return $state;
+        }
+        // Without moodle/site:config the engine throws, and the page stops there.
+        $export = $dashboard->export($request->environment);
+        $state['request'] = $request;
+        $state['dashboard'] = ['export' => $export, 'choices' => self::choices_as_bools($export['choices']), 'text' => null];
+
+        try {
+            if (!in_array($step, [self::STEP_TABLE, self::STEP_PREVIEW, self::STEP_DOWNLOAD], true)) {
+                throw new moodle_exception('export_invalidchoice', 'tool_configascode');
+            }
+            $choices = $posted ? self::posted_dashboard_choices() : $export['choices'];
+            $text = $dashboard->render($export['environment'], $choices);
+            $state['dashboard']['choices'] = self::choices_as_bools($choices);
+            if ($step !== self::STEP_TABLE) {
+                $state['dashboard']['text'] = $text;
+                $state['result'] = ['environment' => $export['environment']];
+                $state['file'] = ($step === self::STEP_DOWNLOAD) ? self::FILE_DASHBOARD : null;
+            }
+        } catch (moodle_exception $e) {
+            // The blocks step again, with the engine's reason and the posted choices that are still valid.
+            $state['error'] = export_page::error_message($e);
+            if ($posted) {
+                $state['dashboard']['choices'] = self::restorable_dashboard_choices($export['choices']);
+            }
+        }
+        return $state;
+    }
+
+    /**
+     * The posted choices of a refused Dashboard step that can be shown again, over the engine's own.
+     *
+     * A page or block the export offers keeps the posted yes or no when that is a strict 0 or 1; every other posted key or
+     * value is dropped and the offered one starts from the engine's choice.
+     *
+     * @param array $offered The engine's choices, 'pages' and 'blocks'.
+     * @return array 'pages' and 'blocks', each value a bool.
+     */
+    private static function restorable_dashboard_choices(array $offered): array {
+        $choices = self::choices_as_bools($offered);
+        try {
+            $posted = self::posted_dashboard_choices();
+        } catch (moodle_exception $e) {
+            return $choices;
+        }
+        foreach ($choices as $field => $values) {
+            foreach ($values as $key => $default) {
+                $value = $posted[$field][$key] ?? null;
+                if (in_array($value, ['0', '1', 0, 1], true)) {
+                    $choices[$field][$key] = in_array($value, ['1', 1], true);
+                }
+            }
+        }
+        return $choices;
+    }
+
+    /**
+     * The choices a step of the Dashboard source posted: 'pages[<page>]' and 'blocks[<id>]', nothing else.
+     *
+     * The values are taken as sent and judged by {@see initial_dashboard::render()}; a key core's parameter reading does
+     * not accept is dropped, which leaves that page or block out.
+     *
+     * @return array 'pages' and 'blocks'.
+     * @throws moodle_exception dashboardexport_badchoice when a field holds anything but a flat list of values.
+     */
+    public static function posted_dashboard_choices(): array {
+        $choices = [];
+        foreach (['pages', 'blocks'] as $field) {
+            try {
+                $choices[$field] = optional_param_array($field, [], PARAM_RAW);
+            } catch (\coding_exception $e) {
+                // A nested array, which no form of the page sends.
+                throw new moodle_exception('dashboardexport_badchoice', 'tool_configascode');
+            }
+        }
+        return $choices;
+    }
+
+    /**
+     * Choices the engine accepted, each as a bool.
+     *
+     * @param array $choices 'pages' and 'blocks', each value a yes or no {@see initial_dashboard::render()} accepted.
+     * @return array 'pages' and 'blocks', each value a bool.
+     */
+    private static function choices_as_bools(array $choices): array {
+        $yes = fn(mixed $value): bool => in_array($value, [true, 1, '1'], true);
+        return [
+            'pages' => array_map($yes, $choices['pages'] ?? []),
+            'blocks' => array_map($yes, $choices['blocks'] ?? []),
+        ];
     }
 
     /**
@@ -234,7 +395,7 @@ final class export_request {
      * The 'other' data of the export event: where the settings came from and what was done, never a value.
      *
      * @param string $environment The normalised environment.
-     * @param ?string $file The file downloaded ('forced' or 'initial'), null for a preview.
+     * @param ?string $file The file downloaded ('forced', 'initial' or {@see self::FILE_DASHBOARD}), null for a preview.
      * @return array
      */
     public function event_other(string $environment, ?string $file): array {

@@ -35,14 +35,17 @@
     * hasunread, unread - lines of the files that are not applied
     * canapply, applylabel, nothing - the button, or the line saying there is nothing to write
     * result - null, or summary, pending, hasrejected, rejected
+    * dashboard - the context of tool_configascode/applyinitial_dashboard, shown under the settings
 
     Example context (json):
     {
         "url": "https://example.com/admin/tool/configascode/applyinitial.php",
         "sesskey": "abc123",
         "modes": [
-            {"value": "missing", "label": "Missing settings only", "description": "Saved values stay.", "checked": true},
-            {"value": "reset", "label": "Reset", "description": "Replaces saved values.", "checked": false}
+            {"value": "missing", "label": "Missing settings only", "description": "Saved values stay.",
+                "dashboarddesc": "A default page is written only while it still holds core's own blocks.", "checked": true},
+            {"value": "reset", "label": "Reset", "description": "Replaces saved values.",
+                "dashboarddesc": "Replaces every block of the default pages.", "checked": false}
         ],
         "mode": "missing",
         "hash": "0f1e2d",
@@ -79,6 +82,26 @@
             "pending": "Settings that can be written only now: 1. Check the table and write again.",
             "hasrejected": true,
             "rejected": [{"text": "moodle/gradepointdefault: This value is not valid"}]
+        },
+        "dashboard": {
+            "url": "https://example.com/admin/tool/configascode/applyinitial.php",
+            "error": false,
+            "result": false,
+            "refusal": false,
+            "nofile": "prod.dashboard.php is not deployed: there is no initial Dashboard to apply.",
+            "intro": false,
+            "missing": false,
+            "rows": [],
+            "reset": false,
+            "cards": [],
+            "haslegend": false,
+            "markers": [],
+            "canresetusers": false,
+            "usercopiestext": "",
+            "canapply": false,
+            "applylabel": "",
+            "nothing": false,
+            "hidden": []
         }
     }
 }}
@@ -118,7 +141,7 @@
                         <input class="form-check-input" type="radio" name="mode" value="{{value}}"
                             id="tool_configascode-mode-{{value}}" {{#checked}}checked{{/checked}}>
                         <label class="form-check-label" for="tool_configascode-mode-{{value}}">{{label}}</label>
-                        <div class="text-muted small">{{description}}</div>
+                        <div class="text-muted small">{{description}} {{dashboarddesc}}</div>
                     </div>
                 {{/modes}}
             </fieldset>
@@ -189,4 +212,8 @@
             </form>
         {{/canapply}}
     {{/accepted}}
+
+    {{#dashboard}}
+        {{> tool_configascode/applyinitial_dashboard }}
+    {{/dashboard}}
 </div>
