@@ -213,8 +213,10 @@ hook. Only the settings around the page are settings, and they belong to I1: `en
 `defaulthomepage`, `allowguestmymoodle`.
 
 - **The file**: `policy/<env>.dashboard.php` (no `common.dashboard.php`: a page is one set of blocks, not a
-  sum of two), a PHP array per page (`__default`, `__courses`) listing per region the blocks in order,
-  each with its name, weight, visibility and its settings as a plain array, never base64:
+  sum of two), a PHP array per page (`__default`, `__courses`) listing per region the blocks in order
+  (the order of the array is the order on the page, so no weights), each with its name, visibility and its
+  settings as a plain array, never base64. A page absent from the file is left as it is by the apply; a page
+  written as `[]` is emptied:
 
   ```php
   <?php
@@ -234,20 +236,31 @@ hook. Only the settings around the page are settings, and they belong to I1: `en
   Dashboard, as it is born with its settings, provided `ENV` is set during the install.
 - **On a site that exists**: the apply command and page of I2, with the same two modes for the page as
   a whole. **Missing only** writes the file's blocks only while the default page still holds core's seeded
-  set unchanged (compared by block names, regions and order); otherwise it reports the page as edited
-  and writes nothing. **Reset** replaces every block of the default page with the file's. Either mode may
+  set unchanged (compared by block names, regions and order only: a block hidden, or with its settings
+  changed, in core's place still counts as core's); otherwise it reports the page as edited and writes
+  nothing. **Reset** replaces every block of the default page with the file's. Either mode may
   then run core's "Reset Dashboard for all users" (`my_reset_page_for_all_users()`), a separate choice on
   the page and a flag on the command, never implied: it removes every user's own blocks. Every block is
   added through `block_manager::add_block()` and its settings through the block's own `instance_config_save()`,
   so a block that keeps files or derived data does so as through the administration.
-- **The export**: the export page gains a source "The default Dashboard" that reads the default pages'
-  blocks and writes the file.
+- **The apply's place**: a second part of the "Apply initial settings" page, under the settings table,
+  with its own preview and its own button, so writing the settings never writes the Dashboard; the command
+  touches the pages only with `--dashboard` (and every user's Dashboard only with `--reset-users`).
+- **The export**: the export page gains a source "The default Dashboard and My courses page" that reads
+  the default pages' blocks, lets each block be in the export or left out and each page be left out of
+  the file, and writes the file.
 - **Refusals**, in the export and in the apply, as the converter refuses paths and secrets: a block that
   is not installed on the site (skipped and reported, as core's install skips it); a block's setting that
-  names an id of this site (a course, a category, a cohort, a user) or a file in the block's area (the
-  images of an HTML block), which cannot travel to another site (left out with a message, and the HTML
-  block's text kept only when it references no `@@PLUGINFILE@@`); blocks the theme requires, which core
-  creates on its own.
+  names an id of this site (a course, a category, a cohort, a user), which cannot travel to another site:
+  the block is not exported (no choice offered), and the blocks step says so before the file is made,
+  at its top and on the block (the news feed block, whose feeds are records of the site); blocks the
+  theme requires, which core creates on its own. A Text (HTML) block keeps its text: each file uploaded
+  to the block (`@@PLUGINFILE@@`) is replaced in the text by a plain-text marker naming it
+  (`[Image to upload: banner.png]`), so the administrator of the new site sees on the Dashboard what to
+  upload and where; whenever a Text block is in the export, the blocks step warns of this limit, and the
+  apply lists the markers it wrote.
+- **Decisions**: the owner answered the mockup's questions on 2026-12-12 (`dashboard-mockup.html`,
+  "Decisions"); the bullets above carry them.
 - **Cluster**: the file is code deployed with the plugin; the apply writes the shared database under the
   same lock as I2 and purges nothing node-local (core caches no block instance outside a request).
 

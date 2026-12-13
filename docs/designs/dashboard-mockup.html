@@ -1,0 +1,594 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>tool_configascode: the initial Dashboard (I4), mockup</title>
+<style>
+/* A sketch of Boost on 5.3, not its stylesheet: the shapes come from the export and apply pages as built. */
+:root {
+    --primary: #0f6cbf;
+    --body: #1d2125;
+    --muted: #6a737b;
+    --border: #dee2e6;
+    --light: #f8f9fa;
+    --success: #357a32;
+    --warning-bg: #fcefdc;
+    --warning-border: #fbe0b8;
+    --warning-text: #7d5a29;
+    --danger: #ca3120;
+    --danger-bg: #f4d6d2;
+    --info-bg: #def2f8;
+    --info-border: #cbebf5;
+    --info-text: #1d4f5c;
+    --note: #fff8c5;
+    --note-border: #e6d36b;
+}
+* { box-sizing: border-box; }
+body {
+    margin: 0;
+    font-family: -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    font-size: .9375rem;
+    line-height: 1.5;
+    color: var(--body);
+    background: #e9ecef;
+}
+code, pre { font-family: SFMono-Regular, Menlo, Consolas, monospace; font-size: .8125rem; }
+a { color: var(--primary); }
+.doc { max-width: 1180px; margin: 0 auto; padding: 1.5rem 1rem 4rem; }
+.doc > header h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+.doc > header p { margin: .25rem 0; color: #343a40; max-width: 70rem; }
+.toc { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1rem 0 1.5rem; padding: 0; list-style: none; }
+.toc a {
+    display: block; padding: .375rem .75rem; border: 1px solid var(--border); border-radius: .5rem;
+    background: #fff; text-decoration: none; font-size: .875rem;
+}
+.screen { margin: 0 0 2.5rem; }
+.screen > h2 { font-size: 1.125rem; margin: 0 0 .25rem; }
+.screen > .why { margin: 0 0 .75rem; color: #343a40; max-width: 70rem; }
+/* The browser frame around each screen. */
+.frame { border: 1px solid #c9ced3; border-radius: .5rem; overflow: hidden; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+.frame-bar { display: flex; align-items: center; gap: .5rem; padding: .375rem .75rem; background: #f1f3f5; border-bottom: 1px solid var(--border); }
+.frame-bar .dots { display: flex; gap: .3rem; }
+.frame-bar .dots span { width: .6rem; height: .6rem; border-radius: 50%; background: #ced4da; }
+.frame-bar .url { flex: 1; font-size: .75rem; color: var(--muted); background: #fff; border: 1px solid var(--border); border-radius: .375rem; padding: .125rem .5rem; }
+.navbar { height: 3.25rem; display: flex; align-items: center; padding: 0 1rem; border-bottom: 1px solid var(--border); gap: 1.25rem; font-size: .875rem; }
+.navbar .brand { font-weight: 700; }
+.navbar .active { border-bottom: 3px solid var(--primary); padding-bottom: .75rem; margin-top: .9rem; }
+.page { padding: 1.25rem 1.75rem 1.75rem; }
+.crumbs { font-size: .8125rem; color: var(--muted); margin-bottom: .5rem; }
+.page h3.title { font-size: 1.5rem; font-weight: 700; margin: 0 0 1rem; }
+h4 { font-size: 1.125rem; margin: 1.25rem 0 .5rem; }
+h5 { font-size: 1rem; margin: 1rem 0 .5rem; }
+p { margin: 0 0 .75rem; }
+.small { font-size: .8125rem; }
+.muted { color: var(--muted); }
+/* Steps, as export_steps.mustache draws them. */
+.steps { display: flex; flex-wrap: wrap; list-style: none; padding: 0; margin: 0 0 1rem; border-bottom: 1px solid var(--border); }
+.steps li { padding: .5rem 1rem; color: var(--muted); }
+.steps li.current { color: var(--body); font-weight: 600; border-bottom: 3px solid var(--primary); margin-bottom: -1px; }
+/* Form controls. */
+fieldset { border: 0; padding: 0; margin: 0 0 1rem; }
+legend { font-size: 1rem; font-weight: 600; margin-bottom: .5rem; }
+.check { display: flex; gap: .5rem; margin-bottom: .5rem; align-items: flex-start; }
+.check input { margin-top: .3rem; }
+.check .desc { font-size: .8125rem; color: var(--muted); }
+.d-block { display: block; }
+.mb-0 { margin-bottom: 0; }
+.new { outline: 2px dashed var(--note-border); outline-offset: 3px; border-radius: .25rem; background: #fffdf0; }
+select, .input { font: inherit; padding: .375rem .75rem; border: 1px solid #8f959e; border-radius: .5rem; background: #fff; }
+.row-form { display: flex; gap: 1rem; align-items: center; margin-bottom: .75rem; flex-wrap: wrap; }
+.row-form label { min-width: 9rem; font-weight: 600; }
+.btn { display: inline-block; font: inherit; padding: .375rem .75rem; border-radius: .5rem; border: 1px solid transparent; cursor: default; }
+.btn-primary { background: var(--primary); color: #fff; }
+.btn-secondary { background: #ced4da; color: var(--body); }
+.btn-danger { background: var(--danger); color: #fff; }
+.btn-outline { background: #fff; border-color: #8f959e; color: var(--body); }
+.btn-sm { font-size: .8125rem; padding: .2rem .5rem; }
+.actions { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; margin-top: 1rem; }
+/* Alerts. */
+.alert { padding: .75rem 1rem; border-radius: .5rem; border: 1px solid; margin-bottom: 1rem; }
+.alert ul { margin: .25rem 0 0; padding-left: 1.25rem; }
+.alert-info { background: var(--info-bg); border-color: var(--info-border); color: var(--info-text); }
+.alert-warning { background: var(--warning-bg); border-color: var(--warning-border); color: var(--warning-text); }
+.alert-danger { background: var(--danger-bg); border-color: #efb9b2; color: #6d1a11; }
+.alert-success { background: #d7e4d6; border-color: #c3d7c2; color: #1c401a; }
+/* Badges: every bg-* names its text colour (fleet rule). */
+.badge { display: inline-block; font-size: .75rem; font-weight: 700; padding: .2em .5em; border-radius: .375rem; white-space: nowrap; }
+.bg-success { background: var(--success); color: #fff; }
+.bg-secondary { background: #ced4da; color: var(--body); }
+.bg-warning { background: #f0ad4e; color: var(--body); }
+.bg-danger { background: var(--danger); color: #fff; }
+.bg-info { background: #008196; color: #fff; }
+.bg-primary { background: var(--primary); color: #fff; }
+/* Tables. */
+table { width: 100%; border-collapse: collapse; margin-bottom: 1rem; }
+th, td { text-align: left; vertical-align: top; padding: .4rem .5rem; border-top: 1px solid var(--border); }
+thead th { border-bottom: 2px solid var(--border); border-top: 0; font-size: .875rem; }
+tbody tr:nth-child(odd) { background: rgba(0,0,0,.03); }
+th[scope=row] { font-weight: 400; }
+details > summary { cursor: default; }
+summary.h5 { font-size: 1rem; font-weight: 600; margin: .75rem 0 .5rem; }
+/* The page drawn as its regions: the one new shape of the mockup. */
+.pagecard { border: 1px solid var(--border); border-radius: .5rem; margin-bottom: 1.25rem; }
+.pagecard > header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; padding: .625rem 1rem; border-bottom: 1px solid var(--border); background: var(--light); border-radius: .5rem .5rem 0 0; }
+.pagecard > header .name { font-weight: 600; }
+.pagecard > header .key { font-size: .8125rem; color: var(--muted); }
+.regions { display: flex; flex-wrap: wrap; gap: 1rem; padding: 1rem; }
+.region { flex: 2 1 22rem; min-width: 16rem; }
+.region.side { flex: 1 1 14rem; }
+.region h6 { font-size: .75rem; font-weight: 600; color: var(--muted); margin: 0 0 .5rem; }
+.block { border: 1px solid var(--border); border-radius: .5rem; padding: .5rem .75rem; margin-bottom: .5rem; background: #fff; }
+.block .top { display: flex; justify-content: space-between; gap: .5rem; align-items: flex-start; }
+.block .bname { font-weight: 600; }
+.block .btype { font-size: .75rem; color: var(--muted); }
+.block .props { font-size: .8125rem; color: #343a40; margin-top: .25rem; }
+.block .props span + span::before { content: " · "; color: var(--muted); }
+.block .warn { font-size: .8125rem; color: var(--warning-text); background: var(--warning-bg); border-radius: .375rem; padding: .25rem .5rem; margin-top: .375rem; }
+.block.out { background: #f3f4f5; border-style: dashed; color: var(--muted); }
+.block.out .bname { text-decoration: line-through; }
+.block.hiddenblock { border-left: 4px solid #adb5bd; }
+.block.added { border-left: 4px solid var(--success); }
+.block.moved { border-left: 4px solid #008196; }
+.block.removed { border-left: 4px solid var(--danger); background: #fdf3f2; }
+.seg { display: inline-flex; border: 1px solid #8f959e; border-radius: .375rem; overflow: hidden; }
+.seg span { font-size: .75rem; padding: .1rem .5rem; }
+.seg span.on { background: var(--primary); color: #fff; }
+.compare { display: flex; flex-wrap: wrap; gap: 1rem; padding: 1rem; }
+.compare > div { flex: 1 1 24rem; min-width: 18rem; }
+.compare h6 { font-size: .8125rem; font-weight: 600; margin: 0 0 .5rem; }
+.mini { border: 1px solid var(--border); border-radius: .5rem; padding: .5rem; display: flex; gap: .5rem; flex-wrap: wrap; }
+.mini .col { flex: 2 1 9rem; }
+.mini .col.side { flex: 1 1 7rem; }
+.mini .col div.lab { font-size: .6875rem; color: var(--muted); margin-bottom: .25rem; }
+.chip { font-size: .8125rem; border: 1px solid var(--border); border-radius: .375rem; padding: .125rem .4rem; margin-bottom: .25rem; background: #fff; }
+.chip.added { border-left: 4px solid var(--success); }
+.chip.moved { border-left: 4px solid #008196; }
+.chip.removed { border-left: 4px solid var(--danger); text-decoration: line-through; color: var(--muted); }
+.chip.skipped { border-style: dashed; color: var(--muted); }
+pre.file { background: var(--light); border: 1px solid var(--border); border-radius: .5rem; padding: .75rem 1rem; overflow-x: auto; margin: 0 0 .75rem; }
+.filehead { display: flex; justify-content: space-between; align-items: center; gap: .5rem; flex-wrap: wrap; margin: .5rem 0; }
+.legend { display: flex; flex-wrap: wrap; gap: 1rem; font-size: .8125rem; color: var(--muted); margin: 0 1rem .75rem; }
+.legend i { display: inline-block; width: .75rem; height: .75rem; border-radius: .2rem; margin-right: .3rem; vertical-align: -1px; }
+/* The modal core/modal_save_cancel would show. */
+.backdrop { background: rgba(0,0,0,.45); padding: 2.5rem 1rem; }
+.modal { max-width: 32rem; margin: 0 auto; background: #fff; border-radius: .5rem; }
+.modal header { padding: .875rem 1rem; border-bottom: 1px solid var(--border); font-weight: 600; font-size: 1.125rem; }
+.modal .body { padding: 1rem; }
+.modal footer { padding: .75rem 1rem; border-top: 1px solid var(--border); display: flex; justify-content: flex-end; gap: .5rem; }
+.terminal { background: #1d2125; color: #e9ecef; border-radius: .5rem; padding: 1rem; overflow-x: auto; margin: 0; }
+.terminal .p { color: #8fd3a1; }
+/* Notes for the reviewer, outside the product. */
+.note { background: var(--note); border: 1px solid var(--note-border); border-radius: .5rem; padding: .5rem .75rem; font-size: .8125rem; margin: .75rem 0 0; }
+.note b { font-weight: 700; }
+.questions { background: #fff; border: 1px solid var(--border); border-radius: .5rem; padding: 1rem 1.25rem; }
+.questions ol { margin: 0; padding-left: 1.25rem; }
+.questions li { margin-bottom: .75rem; }
+.questions .opt { color: #343a40; }
+</style>
+</head>
+<body>
+<div class="doc">
+
+<header>
+    <h1>The initial Dashboard (I4): mockup</h1>
+    <p>Screens for step I4 of <code>docs/designs/initial-settings.md</code>: the default Dashboard and My courses page held in
+        <code>policy/&lt;env&gt;.dashboard.php</code>, produced by the export page and applied by the apply page and
+        command. Nothing here is built. The parts that do not exist today have a dashed yellow outline; the yellow boxes are
+        notes for the reviewer, not part of the page.</p>
+    <p class="small muted">Sample site: environment <code>prod</code>. Its default Dashboard was edited since install (a welcome
+        HTML block, a news feed, upcoming events instead of the month calendar); its My courses page is still core's.</p>
+</header>
+
+<ul class="toc">
+    <li><a href="#s1">1. Export: source</a></li>
+    <li><a href="#s2">2. Export: blocks</a></li>
+    <li><a href="#s3">3. Export: preview</a></li>
+    <li><a href="#s4">4. Apply: missing only</a></li>
+    <li><a href="#s5">5. Apply: reset</a></li>
+    <li><a href="#s6">6. Reset every user's Dashboard</a></li>
+    <li><a href="#s7">7. Command line</a></li>
+    <li><a href="#q">Decisions</a></li>
+</ul>
+
+<!-- 1 ------------------------------------------------------------------------------------------------------------>
+<section class="screen" id="s1">
+    <h2>1. Export, step 1: the source</h2>
+    <p class="why">One more source in the list. The environment chooses the file name, as for the settings.
+        The step names change to Source, <b>Blocks</b>, Preview for this source.</p>
+    <div class="frame">
+        <div class="frame-bar"><div class="dots"><span></span><span></span><span></span></div><div class="url">/admin/tool/configascode/export.php</div></div>
+        <div class="navbar"><span class="brand">Moodle</span><span>Home</span><span>Dashboard</span><span>My courses</span><span class="active">Site administration</span></div>
+        <div class="page">
+            <div class="crumbs">Site administration / Development / Configuration as Code / Export</div>
+            <h3 class="title">Export</h3>
+            <ol class="steps"><li class="current">1. Source</li><li>2. Settings</li><li>3. Preview</li></ol>
+            <p>Converts the settings of this site, or a site admin preset, into Configuration as Code files, setting by setting:
+                a forced policy, locked in the administration, and an initial file, whose values become editable defaults.</p>
+            <fieldset>
+                <legend>Source</legend>
+                <label class="check"><input type="radio" name="src"><span>The current settings of this site</span></label>
+                <label class="check"><input type="radio" name="src"><span>A preset of this site</span></label>
+                <label class="check"><input type="radio" name="src"><span>An uploaded preset file</span></label>
+                <label class="check new"><input type="radio" name="src" checked><span>The default Dashboard and My courses page
+                    <span class="desc d-block">The blocks every new user starts with. They become the file
+                    <code>prod.dashboard.php</code>, applied when a site is installed and by "Apply initial settings".</span></span></label>
+            </fieldset>
+            <div class="row-form"><label for="env1">Environment</label>
+                <select id="env1"><option>prod</option></select></div>
+            <div class="actions"><span class="btn btn-primary">Choose blocks</span></div>
+        </div>
+    </div>
+    <p class="note"><b>Note.</b> The Dashboard source has no "preset" variant: a site admin preset carries settings only.</p>
+</section>
+
+<!-- 2 ------------------------------------------------------------------------------------------------------------>
+<section class="screen" id="s2">
+    <h2>2. Export, step 2: the blocks</h2>
+    <p class="why">The page is drawn as its regions, in order, because a Dashboard is a layout, not a list. Each block is
+        either in the export or left out, and a whole page can be left out of the file. The same rules that keep secrets
+        and paths out of the settings apply here: a block whose settings name records of this site cannot be exported,
+        and a Text block's uploaded images are replaced in its text by a marker. Both are said before the export, at the
+        top of the step and on the block.</p>
+    <div class="frame">
+        <div class="frame-bar"><div class="dots"><span></span><span></span><span></span></div><div class="url">/admin/tool/configascode/export.php</div></div>
+        <div class="navbar"><span class="brand">Moodle</span><span>Home</span><span>Dashboard</span><span>My courses</span><span class="active">Site administration</span></div>
+        <div class="page">
+            <div class="crumbs">Site administration / Development / Configuration as Code / Export</div>
+            <h3 class="title">Export</h3>
+            <ol class="steps"><li>1. Source</li><li class="current new">2. Blocks</li><li>3. Preview</li></ol>
+            <p class="small muted">The default Dashboard and My courses page · environment prod</p>
+
+            <div class="alert alert-info">Choices loaded from the deployed <code>prod.dashboard.php</code> (6 blocks).
+                Compared with it: 1 added, 1 removed, 1 in another place.</div>
+
+            <div class="alert alert-warning new"><b>Before you export: 2 blocks do not travel whole.</b>
+                <ul>
+                    <li><b>Security news</b> (Dashboard) cannot be exported: its feeds are records of this site. Add the
+                        block and its feeds again on the new site.</li>
+                    <li><b>Text blocks</b> are exported without their uploaded images and files. Each one is replaced in
+                        the text by a marker, such as <code>[Image to upload: banner.png]</code>. After the file is applied,
+                        edit the block on the new site and upload the image where the marker is. Welcome has 1.</li>
+                </ul></div>
+
+            <div class="pagecard new">
+                <header>
+                    <div><span class="name">Dashboard</span> <span class="key">default page, every user's starting point</span></div>
+                    <div class="small">6 blocks · 5 in the export · 1 cannot be exported
+                        <span class="seg" style="margin-left:.5rem"><span class="on">In the file</span><span>Leave out the page</span></span></div>
+                </header>
+                <div class="regions">
+                    <div class="region">
+                        <h6>Content</h6>
+                        <div class="block">
+                            <div class="top"><div><div class="bname">Welcome</div><div class="btype">Text (block_html)</div></div>
+                                <span class="seg"><span class="on">In the export</span><span>Leave out</span></span></div>
+                            <div class="props"><span>Visible</span><span>Title, text, format</span><span>1 uploaded image</span></div>
+                            <div class="warn">The image <b>banner.png</b> is uploaded to this block and cannot travel. The text
+                                is exported with <code>[Image to upload: banner.png]</code> in its place: upload the image
+                                there on the new site.</div>
+                        </div>
+                        <div class="block">
+                            <div class="top"><div><div class="bname">Course overview</div><div class="btype">block_myoverview</div></div>
+                                <span class="seg"><span class="on">In the export</span><span>Leave out</span></span></div>
+                            <div class="props"><span>Visible</span><span>No settings of its own</span></div>
+                        </div>
+                        <div class="block">
+                            <div class="top"><div><div class="bname">Timeline</div><div class="btype">block_timeline</div></div>
+                                <span class="seg"><span class="on">In the export</span><span>Leave out</span></span></div>
+                            <div class="props"><span>Visible</span><span>No settings of its own</span></div>
+                        </div>
+                    </div>
+                    <div class="region side">
+                        <h6>Right (side-pre)</h6>
+                        <div class="block moved">
+                            <div class="top"><div><div class="bname">Upcoming events</div><div class="btype">block_calendar_upcoming</div></div>
+                                <span class="seg"><span class="on">In</span><span>Out</span></span></div>
+                            <div class="props"><span>Visible</span><span>In another place than in the file</span></div>
+                        </div>
+                        <div class="block hiddenblock">
+                            <div class="top"><div><div class="bname">Recently accessed items</div><div class="btype">block_recentlyaccesseditems</div></div>
+                                <span class="seg"><span class="on">In</span><span>Out</span></span></div>
+                            <div class="props"><span>Hidden</span></div>
+                        </div>
+                        <div class="block out added">
+                            <div class="top"><div><div class="bname">Security news</div><div class="btype">block_rss_client</div></div>
+                                <span class="badge bg-secondary">Cannot be exported</span></div>
+                            <div class="props"><span>Visible</span><span>Not in the deployed file</span></div>
+                            <div class="warn">Its feeds are records of this site (ids 3, 7), and without them the block shows
+                                nothing. Add the block and its feeds again on the new site.</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="legend">
+                    <span><i style="background:var(--success)"></i>Not in the deployed file</span>
+                    <span><i style="background:#008196"></i>In another place than in the file</span>
+                    <span><i style="background:#adb5bd"></i>Hidden</span>
+                    <span>Removed since the file: <b>Calendar</b> (block_calendar_month), listed in the preview</span>
+                </div>
+            </div>
+
+            <div class="pagecard new">
+                <header>
+                    <div><span class="name">My courses</span> <span class="key">one page for everybody</span></div>
+                    <div class="small">1 block · core's own set
+                        <span class="seg" style="margin-left:.5rem"><span class="on">In the file</span><span>Leave out the page</span></span></div>
+                </header>
+                <div class="regions">
+                    <div class="region">
+                        <h6>Content</h6>
+                        <div class="block">
+                            <div class="top"><div><div class="bname">Course overview</div><div class="btype">block_myoverview</div></div>
+                                <span class="seg"><span class="on">In the export</span><span>Leave out</span></span></div>
+                            <div class="props"><span>Visible</span><span>No settings of its own</span></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="actions"><span class="btn btn-outline">Back</span><span class="btn btn-primary">Preview the file</span></div>
+        </div>
+    </div>
+    <p class="note"><b>Note.</b> Two different choices. "Leave out the page" keeps the page out of the file: the apply then
+        leaves that page as it is on the site, in both modes. Leaving every block of a page out writes the page as empty
+        (no blocks), which the apply writes too. A block that cannot be exported has no switch; the warning above lists
+        it, whatever its place on the page.</p>
+</section>
+
+<!-- 3 ------------------------------------------------------------------------------------------------------------>
+<section class="screen" id="s3">
+    <h2>3. Export, step 3: the file</h2>
+    <p class="why">Same shape as the settings preview: what changes against the deployed file, the file with copy and
+        download, what was left out. Settings are plain PHP arrays, never base64.</p>
+    <div class="frame">
+        <div class="frame-bar"><div class="dots"><span></span><span></span><span></span></div><div class="url">/admin/tool/configascode/export.php</div></div>
+        <div class="navbar"><span class="brand">Moodle</span><span>Home</span><span>Dashboard</span><span>My courses</span><span class="active">Site administration</span></div>
+        <div class="page">
+            <div class="crumbs">Site administration / Development / Configuration as Code / Export</div>
+            <h3 class="title">Export</h3>
+            <ol class="steps"><li>1. Source</li><li>2. Blocks</li><li class="current">3. Preview</li></ol>
+            <p>Save the file in the policy directory of the plugin on every web node, through the deployment that delivers the
+                code. This page writes nothing on the server.</p>
+            <details class="alert alert-warning" open>
+                <summary>2 blocks do not travel whole</summary>
+                <ul>
+                    <li>Dashboard, Security news: not exported; its feeds are records of this site.</li>
+                    <li>Dashboard, Welcome: 1 uploaded image replaced by a marker in the text. Upload it again on the new
+                        site where the marker is.</li>
+                </ul>
+            </details>
+            <div class="filehead">
+                <div><b>prod.dashboard.php</b> <span class="badge bg-primary">Initial Dashboard</span></div>
+                <div><span class="btn btn-sm btn-outline">Copy</span> <span class="btn btn-sm btn-primary">Download</span></div>
+            </div>
+            <p class="small">Compared with what is deployed: <span class="badge bg-success">0 added</span>
+                <span class="badge bg-info">1 in another place</span> <span class="badge bg-danger">1 removed</span>
+                <span class="muted">(Dashboard: Upcoming events moved; Calendar removed)</span></p>
+<pre class="file new">&lt;?php
+// Initial Dashboard and My courses page for the environment prod.
+// Produced by Configuration as Code on 12 December 2026. Applied at install and by "Apply initial settings".
+defined('MOODLE_INTERNAL') || die();
+
+$dashboard['__default']['content'] = [
+    ['block' =&gt; 'html', 'config' =&gt; [
+        'title' =&gt; 'Welcome',
+        'text' =&gt; '&lt;p&gt;Welcome to the learning platform.&lt;/p&gt;&lt;p&gt;[Image to upload: banner.png]&lt;/p&gt;',
+        'format' =&gt; FORMAT_HTML,
+    ]],
+    ['block' =&gt; 'myoverview'],
+    ['block' =&gt; 'timeline'],
+];
+$dashboard['__default']['side-pre'] = [
+    ['block' =&gt; 'calendar_upcoming'],
+    ['block' =&gt; 'recentlyaccesseditems', 'visible' =&gt; false],
+];
+
+$dashboard['__courses']['content'] = [
+    ['block' =&gt; 'myoverview'],
+];</pre>
+            <div class="actions"><span class="btn btn-outline">Back to the blocks</span></div>
+        </div>
+    </div>
+    <p class="note"><b>Note.</b> The order in the array is the order on the page, so the file carries no weights. An empty
+        region is not written; a page whose regions are all empty is written as <code>$dashboard['__courses'] = [];</code>,
+        and a page left out of the file is not written at all. The marker is plain text inside the block's text, so it
+        shows on the new site's Dashboard until somebody replaces it: nobody misses it. The text goes into a PHP string,
+        so the exporter escapes it as the settings renderer does.</p>
+</section>
+
+<!-- 4 ------------------------------------------------------------------------------------------------------------>
+<section class="screen" id="s4">
+    <h2>4. Apply initial settings: "Missing settings only"</h2>
+    <p class="why">The apply page gains a second part under the settings table, with its own preview and its own button,
+        so writing the settings never writes the Dashboard by accident. Here on a site whose Dashboard was edited: in this
+        mode an edited page is kept, as a setting with a value is kept.</p>
+    <div class="frame">
+        <div class="frame-bar"><div class="dots"><span></span><span></span><span></span></div><div class="url">/admin/tool/configascode/applyinitial.php?mode=missing</div></div>
+        <div class="navbar"><span class="brand">Moodle</span><span>Home</span><span>Dashboard</span><span>My courses</span><span class="active">Site administration</span></div>
+        <div class="page">
+            <div class="crumbs">Site administration / Development / Configuration as Code / Apply initial settings</div>
+            <h3 class="title">Apply initial settings</h3>
+            <p>Core reads the initial files only for settings without a value, as at install. Here you apply them to this site,
+                from the files of this node's environment. Check the table, then write.</p>
+            <fieldset>
+                <legend>What to apply</legend>
+                <label class="check"><input type="radio" name="m4" checked><span>Missing settings only
+                    <span class="desc d-block">Writes the initial value where a setting has none, and keeps saved values.
+                    <span class="new">A default page is written only while it still holds core's own blocks.</span></span></span></label>
+                <label class="check"><input type="radio" name="m4"><span>Reset
+                    <span class="desc d-block">Writes every initial value, replacing what was saved since.
+                    <span class="new">Replaces every block of the default pages.</span></span></span></label>
+            </fieldset>
+            <div class="actions" style="margin-top:0"><span class="btn btn-secondary">Show what will happen</span></div>
+            <p style="margin-top:1rem">Environment: prod</p>
+            <details><summary class="h5">Will be written (3)</summary></details>
+            <details><summary class="h5">Unchanged (212)</summary></details>
+            <div class="actions" style="margin-top:0"><span class="btn btn-primary">Write settings: 3</span></div>
+
+            <div class="new" style="margin-top:2rem;padding:.25rem .5rem 1rem">
+                <h4>Default Dashboard and My courses page</h4>
+                <p>From <code>prod.dashboard.php</code>. Users who never changed their Dashboard see the new blocks at once;
+                    users who did keep their own until their Dashboard is reset.</p>
+                <table>
+                    <thead><tr><th scope="col">Page</th><th scope="col">Now</th><th scope="col">In the file</th><th scope="col">What happens</th></tr></thead>
+                    <tbody>
+                        <tr>
+                            <th scope="row">Dashboard<div class="small muted">__default</div></th>
+                            <td class="small">Edited since install: 6 blocks</td>
+                            <td class="small">5 blocks</td>
+                            <td><span class="badge bg-secondary">Keep</span><div class="small muted">The page was edited. Choose Reset to replace it.</div></td>
+                        </tr>
+                        <tr>
+                            <th scope="row">My courses<div class="small muted">__courses</div></th>
+                            <td class="small">Core's own: 1 block</td>
+                            <td class="small">1 block</td>
+                            <td><span class="badge bg-secondary">Already set</span></td>
+                        </tr>
+                    </tbody>
+                </table>
+                <p class="mb-0">There is nothing to write in this mode.</p>
+            </div>
+        </div>
+    </div>
+    <p class="note"><b>Note.</b> "Core's own blocks" is decided by block names, regions and order against
+        <code>blocks_add_default_system_blocks()</code>. A block hidden, or with its settings changed, in core's place
+        still counts as core's own (owner, 2026-12-12), so "Missing settings only" writes over it. A page left out of the
+        file is not listed here.</p>
+</section>
+
+<!-- 5 ------------------------------------------------------------------------------------------------------------>
+<section class="screen" id="s5">
+    <h2>5. Apply initial settings: "Reset"</h2>
+    <p class="why">In Reset the page is shown before and after, region by region, with what goes and what comes.
+        Resetting every user's own Dashboard is a separate checkbox, off by default, and asks again before it runs.</p>
+    <div class="frame">
+        <div class="frame-bar"><div class="dots"><span></span><span></span><span></span></div><div class="url">/admin/tool/configascode/applyinitial.php?mode=reset</div></div>
+        <div class="navbar"><span class="brand">Moodle</span><span>Home</span><span>Dashboard</span><span>My courses</span><span class="active">Site administration</span></div>
+        <div class="page">
+            <div class="crumbs">Site administration / Development / Configuration as Code / Apply initial settings</div>
+            <p class="small muted" style="margin-bottom:1rem">… the settings part, as in screen 4, with "Reset" chosen …</p>
+            <div class="new" style="padding:.25rem .5rem 1rem">
+                <h4>Default Dashboard and My courses page</h4>
+                <p>From <code>prod.dashboard.php</code>. Users who never changed their Dashboard see the new blocks at once;
+                    users who did keep their own until their Dashboard is reset.</p>
+
+                <div class="pagecard">
+                    <header><div><span class="name">Dashboard</span> <span class="key">__default</span></div>
+                        <span class="badge bg-warning">Replace</span></header>
+                    <div class="compare">
+                        <div>
+                            <h6>Now</h6>
+                            <div class="mini">
+                                <div class="col"><div class="lab">Content</div>
+                                    <div class="chip">Welcome</div><div class="chip">Course overview</div><div class="chip">Timeline</div></div>
+                                <div class="col side"><div class="lab">Right</div>
+                                    <div class="chip removed">Security news</div><div class="chip">Recently accessed items</div><div class="chip">Upcoming events</div></div>
+                            </div>
+                        </div>
+                        <div>
+                            <h6>After</h6>
+                            <div class="mini">
+                                <div class="col"><div class="lab">Content</div>
+                                    <div class="chip">Welcome</div><div class="chip">Course overview</div><div class="chip">Timeline</div></div>
+                                <div class="col side"><div class="lab">Right</div>
+                                    <div class="chip moved">Upcoming events</div><div class="chip">Recently accessed items (hidden)</div></div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="legend"><span><i style="background:var(--danger)"></i>Removed</span>
+                        <span><i style="background:#008196"></i>Moved</span><span><i style="background:var(--success)"></i>Added</span>
+                        <span>Every block is written again, so a block that stays loses what was set on it here and takes the file's settings.</span></div>
+                </div>
+
+                <div class="alert alert-info" style="margin-top:.5rem">After the replace, Welcome shows
+                    <code>[Image to upload: banner.png]</code>: edit the block and upload the image there.</div>
+
+                <div class="pagecard">
+                    <header><div><span class="name">My courses</span> <span class="key">__courses</span></div>
+                        <span class="badge bg-secondary">Already set</span></header>
+                    <p class="small" style="margin:.75rem 1rem">The page holds the file's blocks: nothing to write.</p>
+                </div>
+
+                <label class="check" style="margin-top:.5rem"><input type="checkbox"><span>Also reset every user's own Dashboard
+                    <span class="desc d-block">1,284 users changed their Dashboard. Their own blocks are deleted and they
+                    start again from the default page. The same as "Reset Dashboard for all users" on the default
+                    Dashboard page. My courses has no per-user copies.</span></span></label>
+
+                <div class="actions"><span class="btn btn-primary">Replace the default pages: 1</span></div>
+            </div>
+        </div>
+    </div>
+    <p class="note"><b>Note.</b> The file here is the one exported in screen 3, deployed. A file made on another site may name
+        a block this site does not have: it would show in "After" as a dashed chip, "Compass: not installed on this site,
+        skipped". Core's install skips a missing block the same way; a skip is listed and never stops
+        the rest of the page.</p>
+</section>
+
+<!-- 6 ------------------------------------------------------------------------------------------------------------>
+<section class="screen" id="s6">
+    <h2>6. Confirming the reset of every user's Dashboard</h2>
+    <p class="why">Only when the checkbox is ticked. It cannot be undone, so it says so, with the number.</p>
+    <div class="frame">
+        <div class="frame-bar"><div class="dots"><span></span><span></span><span></span></div><div class="url">/admin/tool/configascode/applyinitial.php?mode=reset</div></div>
+        <div class="backdrop">
+            <div class="modal new">
+                <header>Reset 1,284 Dashboards?</header>
+                <div class="body">
+                    <p>The default Dashboard is replaced, and then the Dashboard of each of the 1,284 users who changed theirs is
+                        deleted. They lose the blocks they added and start again from the new default page.</p>
+                    <p class="mb-0">This cannot be undone.</p>
+                </div>
+                <footer><span class="btn btn-secondary">Cancel</span><span class="btn btn-danger">Replace and reset 1,284 Dashboards</span></footer>
+            </div>
+        </div>
+    </div>
+    <p class="note"><b>Note.</b> The confirmation is a page step, not only a JavaScript dialog, so the server checks it: the
+        post carries the plan's hash, as the settings run does, and refuses when the page or the number of user copies changed
+        since the preview. The result line then reads: "Default pages replaced: 1. Dashboards reset: 1,284."</p>
+</section>
+
+<!-- 7 ------------------------------------------------------------------------------------------------------------>
+<section class="screen" id="s7">
+    <h2>7. The command</h2>
+    <p class="why">The same engine, the same refusals. Without <code>--run</code> it only prints what would happen.</p>
+<pre class="terminal"><span class="p">$</span> php admin/tool/configascode/cli/applyinitial.php --dashboard --mode=reset
+Environment: prod
+Default Dashboard (__default): replace
+  content:  Welcome, Course overview, Timeline
+  side-pre: Upcoming events (moved), Recently accessed items (hidden)
+  removed:  Security news
+  to do:    Welcome holds 1 image marker; upload the image by hand
+My courses (__courses): already set
+Users' own Dashboards: kept (1,284 changed; --reset-users resets them)
+
+Nothing written. Add --run to replace the default pages: 1.
+
+<span class="p">$</span> php admin/tool/configascode/cli/applyinitial.php --dashboard --mode=reset --reset-users --run
+Default pages replaced: 1. Dashboards reset: 1,284.</pre>
+    <p class="note"><b>Note.</b> Without <code>--dashboard</code> the command applies the settings only, as today, so a
+        script written for I2 never touches the Dashboard.</p>
+</section>
+
+<!-- Decisions -------------------------------------------------------------------------------------------------------->
+<section class="screen" id="q">
+    <h2>Decisions (owner, 2026-12-12)</h2>
+    <div class="questions">
+        <ol>
+            <li><b>The export chooses block by block</b> (screen 2).</li>
+            <li><b>A page can be left out of the file</b>: a "Leave out the page" switch in the page's header. The apply then
+                leaves that page as it is.</li>
+            <li><b>The apply lives on "Apply initial settings"</b>, under the settings, with its own button (screens 4 and 5).</li>
+            <li><b>Hidden state and block settings do not make a page "edited"</b>: "Missing settings only" compares block names,
+                regions and order only.</li>
+            <li><b>A block whose settings cannot travel is not exported</b> (the news feed), and the export says so clearly
+                before the file is made: at the top of the blocks step and on the block.</li>
+            <li><b>A Text block keeps its text</b>; each uploaded image or file is replaced by a textual marker naming it, so the
+                administrator knows what to upload and where. Whenever a Text block is in the export, the blocks step warns of
+                this limit.</li>
+        </ol>
+    </div>
+</section>
+
+</div>
+</body>
+</html>
