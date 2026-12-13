@@ -57,6 +57,21 @@ class presetshelper {
     /** @var array<string, string[]> What is stored beside each setting, by its 'plugin/name', read with the classes. */
     private array $companionnames = [];
 
+    /** @var ?string The preset XML of a source given in memory ({@see self::from_xml()}), null for a file. */
+    private ?string $sourcexml = null;
+
+    /**
+     * @var bool Whether the PLUGINS section holds the real state of factors and log stores: set only by
+     *     {@see self::from_site_settings()}, never read from the XML.
+     */
+    private bool $sitestates = false;
+
+    /** @var array<string, true> Settings whose secret value the source withheld, by lower-case 'plugin/name'. */
+    private array $withheld = [];
+
+    /** @var array<string, true> Types the last denylist left out because the source cannot say their state. */
+    private array $unreliabletypes = [];
+
     /** Refusal: the plugin name is not one config_plugins can hold. */
     public const REFUSAL_PLUGIN_NAME = 'pluginname';
 
@@ -158,6 +173,12 @@ class presetshelper {
     private const CONTROL_CHARACTERS = '/[\x{0000}-\x{001F}\x{007F}-\x{009F}\x{061C}\x{200E}\x{200F}'
         . '\x{202A}-\x{202E}\x{2066}-\x{2069}]/u';
 
+    /**
+     * Plugin types whose state a preset core made cannot tell: core's export writes get_enabled_plugin(), which neither
+     * factors nor log stores override, so it reads 0 for every one of them, enabled or not.
+     */
+    private const UNRELIABLE_STATE_TYPES = ['factor', 'logstore'];
+
     /** This plugin: its lists and task switches are set by hand in the policy, never from a preset. */
     private const OWN_COMPONENT = 'tool_configascode';
 
@@ -209,6 +230,41 @@ class presetshelper {
     }
 
     /**
+     * A helper for preset XML held in memory: a stored preset or an uploaded file, read again by the export page.
+     *
+     * Its plugin states are judged as a preset core made, whatever the XML says of itself.
+     *
+     * @param string $xml The preset XML.
+     * @param string $sourcename Name of the source, cited in the generated docblock; cleaned, '.xml' added when missing.
+     * @return self
+     */
+    public static function from_xml(string $xml, string $sourcename): self {
+        $basename = clean_filename(trim($sourcename)) ?: 'preset';
+        if (!str_ends_with(strtolower($basename), '.xml')) {
+            $basename .= '.xml';
+        }
+        $helper = new self($basename);
+        $helper->sourcexml = $xml;
+        return $helper;
+    }
+
+    /**
+     * A helper for the site's own settings, as {@see \tool_configascode\local\policy_export::site_settings_xml()} builds
+     * them: the one source whose PLUGINS section holds the real state of factors and log stores.
+     *
+     * @param string $xml The XML of the site's settings.
+     * @param string $sourcename Name of the source, cited in the generated docblock.
+     * @param string[] $withheld 'plugin/name' of the settings whose secret value the XML does not hold, refused as secrets.
+     * @return self
+     */
+    public static function from_site_settings(string $xml, string $sourcename, array $withheld): self {
+        $helper = self::from_xml($xml, $sourcename);
+        $helper->sitestates = true;
+        $helper->withheld = array_fill_keys(array_map('strtolower', $withheld), true);
+        return $helper;
+    }
+
+    /**
      * Load and parse the preset XML file.
      *
      * @return SimpleXMLElement Parsed XML.
@@ -220,11 +276,11 @@ class presetshelper {
             return $this->xml;
         }
 
-        if (!is_file($this->presetfilepath)) {
+        if ($this->sourcexml === null && !is_file($this->presetfilepath)) {
             throw new moodle_exception('filenotfound', 'error', '', $this->presetfilepath);
         }
 
-        $xmlcontent = $this->read_preset_file();
+        $xmlcontent = $this->sourcexml ?? $this->read_preset_file();
         if ($xmlcontent === false) {
             throw new moodle_exception('filenotreadable', 'error', '', $this->presetfilepath);
         }
@@ -294,6 +350,7 @@ class presetshelper {
         $lines = $this->build_policy_header();
         $lines = $this->append_admin_settings($xml, $lines);
         $lines = $this->append_denylist_settings($xml, $lines);
+        array_push($this->messages, ...$this->get_plugin_state_notices());
         return $this->finish_policy($lines);
     }
 
@@ -429,6 +486,26 @@ class presetshelper {
     }
 
     /**
+     * What the last denylist left out because the source cannot say the state of a type, one message per type.
+     *
+     * @return string[]
+     */
+    public function get_plugin_state_notices(): array {
+        return array_map([self::class, 'plugin_state_message'], array_keys($this->unreliabletypes));
+    }
+
+    /**
+     * The notice of a type a preset core made records as disabled for every plugin, enabled or not.
+     *
+     * @param string $type 'factor' or 'logstore'.
+     * @return string
+     */
+    public static function plugin_state_message(string $type): string {
+        $what = ($type === 'factor') ? 'multi-factor authentication factors' : 'log stores';
+        return "Left the {$what} out of the denylist: a preset made by Site admin presets records every one as "
+            . "disabled, enabled or not. Review which to disable and add them to the policy by hand.";
+    }
+    /**
      * Decides whether a setting may reach a generated policy or initial file: the one rule every door applies.
      *
      * The converter's line emitter, the export table, the file builder and the reader of the deployed files all ask
@@ -545,14 +622,29 @@ class presetshelper {
         if ($this->is_stored_file_setting($plugin, $setting)) {
             return self::REFUSAL_STORED_FILE;
         }
-        if (
-            self::is_secret_setting($plugin, $setting)
-            || $this->is_secret_class($plugin, $setting)
-            || policy_sync::is_secret_value($value)
-        ) {
+        if ($this->is_secret($plugin, $setting, $value)) {
             return self::REFUSAL_SECRET;
         }
         return null;
+    }
+
+    /**
+     * Whether a setting holds a secret: by name or core's list of sensible settings, by admin setting class, by the
+     * shape of the whole value, or because its source withheld the value as one.
+     *
+     * The one rule of every door, the site's own export included, which asks it before its XML is built
+     * ({@see \tool_configascode\local\policy_export::site_settings_xml()}), so no secret value is ever serialised.
+     *
+     * @param string $plugin Plugin name, lower case, 'none' for core.
+     * @param string $setting Setting name, lower case.
+     * @param string $value The whole value.
+     * @return bool
+     */
+    public function is_secret(string $plugin, string $setting, string $value): bool {
+        return isset($this->withheld[$plugin . '/' . $setting])
+            || self::is_secret_setting($plugin, $setting)
+            || $this->is_secret_class($plugin, $setting)
+            || policy_sync::is_secret_value($value);
     }
 
     /**
@@ -1197,6 +1289,7 @@ class presetshelper {
      * @return array Array of component names.
      */
     protected function build_plugin_denylist(SimpleXMLElement $xml): array {
+        $this->unreliabletypes = [];
         if (!isset($xml->PLUGINS[0])) {
             return [];
         }
@@ -1229,6 +1322,13 @@ class presetshelper {
         if (!class_exists($plugininfo) || !$plugininfo::plugintype_supports_disabling()) {
             return [];
         }
+        // Fail closed: a 0 core wrote for an enabled factor would disable it, so only the site's own export is believed.
+        if (in_array($type, self::UNRELIABLE_STATE_TYPES, true) && !$this->sitestates) {
+            if ($plugins->count() > 0) {
+                $this->unreliabletypes[$type] = true;
+            }
+            return [];
+        }
 
         $denylist = [];
         foreach ($plugins->children() as $pluginname => $pluginvalue) {
@@ -1246,6 +1346,10 @@ class presetshelper {
     /**
      * Build a denylist component if the XML entry is a valid disabled plugin.
      *
+     * Disabled is the state core's get_enabled_plugin() writes for a disabled plugin of the type: TEXTFILTER_DISABLED for a
+     * filter (TEXTFILTER_OFF is off but available), REPOSITORY_DISABLED for a repository (REPOSITORY_OFF is enabled but
+     * hidden), 0 for the others; {@see plugin_allowlist::is_plugin_enabled()} reads the same states.
+     *
      * @param string $type The plugin type.
      * @param string $rawplugin The raw plugin name.
      * @param string $value The raw XML value.
@@ -1253,7 +1357,14 @@ class presetshelper {
      * @return string|null Lower-cased component, e.g. 'mod_forum', or null when the entry is not a valid disabled plugin.
      */
     protected function build_deny_component(string $type, string $rawplugin, string $value, array $plugintypes): ?string {
-        if (trim($value) !== '0') {
+        global $CFG;
+        require_once($CFG->libdir . '/filterlib.php');
+        $disabled = match (strtolower($type)) {
+            'filter' => (string)TEXTFILTER_DISABLED,
+            'repository' => (string)\core\plugininfo\repository::REPOSITORY_DISABLED,
+            default => '0',
+        };
+        if (trim($value) !== $disabled) {
             return null;
         }
 

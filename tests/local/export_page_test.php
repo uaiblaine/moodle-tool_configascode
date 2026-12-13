@@ -56,7 +56,7 @@ final class export_page_test extends advanced_testcase {
         $this->setAdminUser();
         $xml = '<?xml version="1.0"?><PRESET><ADMIN_SETTINGS>' . $settings . '</ADMIN_SETTINGS><PLUGINS>' . $plugins
             . '</PLUGINS></PRESET>';
-        $rules = new presetshelper(policy_export::source_file($xml, 'Site preset'));
+        $rules = presetshelper::from_xml($xml, 'Site preset');
         $reader = new testable_policy_reader($rules);
         $reader->directory = make_request_directory();
         foreach ($files as $name => $text) {

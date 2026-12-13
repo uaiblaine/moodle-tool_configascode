@@ -3,6 +3,35 @@
 All notable changes to this fork are documented in this file. Upstream's changes are in
 [martinholden/moodle-tool_configascode](https://github.com/martinholden/moodle-tool_configascode).
 
+## [2026121302] - 2026-12-13 (fork 1.0.1+uai.14)
+
+### Security
+
+- Plugin states in a preset are read per type. The export of the current site settings writes whether each
+  multi-factor factor and log store is enabled, instead of core's per-plugin state, which is 0 for every one of
+  them, so an enabled factor or log store no longer reaches the denylist. A filter goes to the denylist only when
+  it is "Disabled" and a repository only when it is disabled outright. A preset made by Site admin presets (stored,
+  uploaded or given to `cli/convertpresets.php`) leaves factors and log stores out of the denylist with a notice,
+  whatever its XML says of itself.
+- The export of the current site settings decides which settings hold a secret before it writes their XML, with
+  the converter's own rule, and never writes a secret's value; it no longer writes the XML to a temporary file.
+  Such a setting is still listed on the export page, refused as a secret.
+- The initial Dashboard run skips, with a reason of its own, a block whose settings hold a secret, a block that names
+  records of a site (the RSS feed and random glossary entry blocks, a setting holding a course, user or other id),
+  and a Text block whose settings are not the ones its edit form stores (another key, a value of another type, an
+  unknown format, classes that are not CSS class names); the export leaves the same blocks out. A Text block holding markup (HTML,
+  or a Markdown link inline or by reference) is noted for review with an excerpt, on the apply page and in the
+  command's plan.
+- A setting's line in an initial file is judged harmless only when it calls nothing but a short list of functions that
+  read (`getenv()`, `intval()`, `trim()` and the like): a line that reads or changes `$initialallowlist` or
+  `$initialdenylist`, calls any other function or a method, makes an object, reads a class's member, throws or runs a
+  shell command makes the initial run refuse the file.
+- Block titles, names, regions and upload markers reach `cli/applyinitial.php --dashboard` and the log of the
+  "Apply the initial Dashboard" task without control or text direction characters, and an upload marker's name is
+  the base name of the decoded path.
+- The export page runs a later step (table, preview, download) only from a POST; a link with the same fields shows
+  the first step, sends no file and logs no export.
+
 ## [2026121301] - 2026-12-13 (fork 1.0.1+uai.13)
 
 ### Fixed

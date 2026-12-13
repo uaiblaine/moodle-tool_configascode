@@ -287,6 +287,40 @@ final class export_request_test extends advanced_testcase {
     }
 
     /**
+     * A later step runs only from a POST: the same fields in a link, its session key valid, show the source form, send
+     * no file and log no export; the control, the same fields posted, downloads the file and logs it.
+     */
+    public function test_a_later_step_runs_only_from_a_post(): void {
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $choices = [['key' => 's:none/forcelogin', 'kind' => 'forced']];
+        self::post_step($choices, ['file' => 'forced']);
+        $fields = $_POST;
+        $sink = $this->redirectEvents();
+
+        $_GET = $fields;
+        $_POST = [];
+        $state = export_request::handle(export_request::STEP_DOWNLOAD);
+        export_request::log_export($state);
+        $this->assertNull($state['request']);
+        $this->assertNull($state['table']);
+        $this->assertNull($state['result']);
+        $this->assertNull($state['file']);
+        $this->assertSame([], $sink->get_events());
+
+        $_GET = [];
+        $_POST = $fields;
+        $state = export_request::handle(export_request::STEP_DOWNLOAD);
+        export_request::log_export($state);
+        $this->assertSame('forced', $state['file']);
+        $this->assertStringContainsString('$CFG->forcelogin = 1;', $state['result']['forced']['content']);
+        $events = $sink->get_events();
+        $this->assertCount(1, $events);
+        $this->assertInstanceOf(\tool_configascode\event\policy_exported::class, $events[0]);
+        $_POST = [];
+    }
+
+    /**
      * Nothing is restored on a bad session key or from a source that can no longer be read: both go to the source
      * form. The control, the same post with its own key, returns the table.
      */

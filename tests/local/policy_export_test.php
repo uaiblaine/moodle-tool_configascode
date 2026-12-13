@@ -208,8 +208,8 @@ final class policy_export_test extends advanced_testcase {
         set_config('smtppass', 'not-in-the-file');
         \core\plugininfo\mod::enable_plugin('feedback', 0);
 
-        [$xml, $name] = policy_export::site_settings_xml();
-        $result = policy_export::generate($xml, $name, 'stage');
+        [$xml] = policy_export::site_settings_xml();
+        $result = policy_export::generate_from(policy_export::site_settings_source(), 'stage');
 
         $this->assertStringNotContainsString('not-in-the-file', $xml);
         $this->assertStringContainsString(' * Source preset: current-site-settings.xml', $result['content']);
@@ -222,8 +222,10 @@ final class policy_export_test extends advanced_testcase {
         $this->assertGreaterThan(300, substr_count($result['content'], "\n\$CFG->"));
 
         set_config('allowemojipicker', 0);
-        [$xml] = policy_export::site_settings_xml();
-        $this->assertStringContainsString('$CFG->allowemojipicker = 0;', policy_export::generate($xml, $name, 'stage')['content']);
+        $this->assertStringContainsString(
+            '$CFG->allowemojipicker = 0;',
+            policy_export::generate_from(policy_export::site_settings_source(), 'stage')['content']
+        );
     }
 
     /**

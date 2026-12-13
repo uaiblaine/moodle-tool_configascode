@@ -51,6 +51,7 @@
         ],
         "haslegend": true,
         "markers": [{"text": "After the replace, Welcome shows [Image to upload: banner.png]: edit the block and upload each file where its marker is."}],
+        "reviews": [{"text": "review: Welcome holds markup the Dashboard shows as written; read it before applying: <p>Start here.</p>"}],
         "canresetusers": true,
         "usercopiestext": "1284 users changed their Dashboard.",
         "canapply": true,
@@ -163,6 +164,7 @@
     {{/reset}}
 
     {{#markers}}<div class="alert alert-info" role="note">{{text}}</div>{{/markers}}
+    {{#reviews}}<div class="alert alert-warning" role="note">{{text}}</div>{{/reviews}}
 
     {{#nothing}}<p>{{#str}} dashboard_nothing, tool_configascode {{/str}}</p>{{/nothing}}
     {{#canapply}}

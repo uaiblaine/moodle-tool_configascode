@@ -710,6 +710,72 @@ final class initial_apply_test extends advanced_testcase {
     }
 
     /**
+     * A setting's line that reaches an initial plugin list, throws or runs a shell command is not contained: the settings'
+     * run refuses the file and the initial lists are not applied. The control, the same line calling a plain function,
+     * leaves only its own setting out and the lists apply.
+     *
+     * @param string $expression The right side of the setting's line.
+     */
+    #[DataProvider('uncontained_expression_provider')]
+    public function test_a_line_that_reaches_the_lists_throws_or_runs_a_shell_is_not_contained(string $expression): void {
+        $lines = fn(string $right): array => [
+            '$initialdenylist = [];',
+            "\$initialdenylist[] = 'mod_wiki';",
+            "\$defaults['moodle']['cachejs'] = {$right};",
+            "\$defaults['moodle']['forcelogin'] = 1;",
+        ];
+        set_config('forcelogin', '0');
+        $reason = get_string('applyrefused_unreadstatement', 'tool_configascode', ['file' => 'prod.initial.php', 'line' => 4]);
+
+        $lists = function (): array {
+            $reader = new testable_policy_reader(new presetshelper(''));
+            $reader->directory = $this->directory;
+            $read = $reader->read('prod')['files'];
+            return initial_plugin_lists::resolve($read['commoninitial'], $read['envinitial']);
+        };
+
+        $this->file('prod.initial.php', $lines($expression));
+        $this->assertSame($reason, $this->applier()->plan(initial_apply::MODE_RESET)['refusal']);
+        try {
+            $this->applier()->apply(initial_apply::MODE_RESET);
+            $this->fail('The file was applied.');
+        } catch (\moodle_exception $e) {
+            $this->assertSame('applyrefused', $e->errorcode);
+        }
+        $this->assertSame('0', $this->row('forcelogin'));
+        $this->assertNull($lists()['denylist']['entries']);
+
+        $this->file('prod.initial.php', $lines("getenv('X')"));
+        $plan = $this->applier()->plan(initial_apply::MODE_RESET);
+        $this->assertNull($plan['refusal']);
+        $this->assertSame(['none/cachejs'], array_column($plan['unread'], 'name'));
+        $this->assertSame(['mod_wiki'], $lists()['denylist']['entries']);
+        $this->applier()->apply(initial_apply::MODE_RESET);
+        $this->assertSame('1', $this->row('forcelogin'));
+    }
+
+    /**
+     * Right sides of a setting's line that reach past it although they assign nothing.
+     *
+     * @return array
+     */
+    public static function uncontained_expression_provider(): array {
+        return [
+            'a push to the initial denylist' => ["array_push(\$initialdenylist, 'mod_forum')"],
+            'a read of the initial allowlist' => ['$initialallowlist[0]'],
+            'a throw' => ["getenv('X') ?: throw \$error"],
+            'a shell command' => [chr(96) . 'id' . chr(96)],
+            'an extract into the lists' => ["extract(['initialdenylist' => ['mod_forum']])"],
+            'a qualified extract' => ["\\extract(['initialdenylist' => ['mod_forum']])"],
+            'a call that writes' => ["set_config('x', 'y')"],
+            'a method call' => ["getenv('X')->run()"],
+            'a call on a string' => ["'set_config'('x', 'y')"],
+            'a new object' => ['new \\stdClass'],
+            'a class constant' => ['\\core\\output\\icon_system::FONTAWESOME'],
+        ];
+    }
+
+    /**
      * A require_once of the common file does nothing, since core's loader has included it already; and a value the
      * common file writes in a way that cannot be read still overwrites a line above its require.
      */

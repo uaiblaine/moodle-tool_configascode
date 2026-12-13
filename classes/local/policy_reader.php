@@ -78,11 +78,26 @@ class policy_reader {
      */
     private const LIST_ENTRY = '/^[a-z][a-z0-9]*_(?:[a-z0-9_]+|\*)$/D';
 
-    /** Tokens by which an expression changes something besides its value. */
+    /**
+     * Tokens by which an expression changes something besides its value: an assignment, an increment, an include or
+     * eval, a throw (which ends core's include of the file there), the backtick ("\x60", a shell command), a new object
+     * and a class's member (a constructor runs, and naming a class may autoload it) and a function defined in place.
+     */
     private const EFFECT_TOKENS = [
         '=', '$', T_PLUS_EQUAL, T_MINUS_EQUAL, T_MUL_EQUAL, T_DIV_EQUAL, T_CONCAT_EQUAL, T_MOD_EQUAL, T_AND_EQUAL,
         T_OR_EQUAL, T_XOR_EQUAL, T_SL_EQUAL, T_SR_EQUAL, T_POW_EQUAL, T_COALESCE_EQUAL, T_INC, T_DEC, T_INCLUDE,
-        T_INCLUDE_ONCE, T_REQUIRE, T_REQUIRE_ONCE, T_EVAL,
+        T_INCLUDE_ONCE, T_REQUIRE, T_REQUIRE_ONCE, T_EVAL, T_THROW, "\x60", T_NEW, T_DOUBLE_COLON, T_FUNCTION, T_FN,
+    ];
+
+    /**
+     * The functions an expression may call and still change nothing: each only reads its arguments or the environment.
+     * Any other call (set_config(), define(), file_put_contents(), extract(), which writes the including function's
+     * variables, the lists among them) is an effect the reader cannot see, so the list names what is admitted.
+     */
+    private const PURE_CALLS = [
+        'abs', 'boolval', 'constant', 'defined', 'explode', 'filter_var', 'floatval', 'getenv', 'implode', 'in_array',
+        'intval', 'json_decode', 'ltrim', 'max', 'min', 'round', 'rtrim', 'sprintf', 'str_replace', 'strtolower',
+        'strtoupper', 'strval', 'trim',
     ];
 
     /** Moodle's own guard, which stops nothing in an initial file: core includes it after defining the constant. */
@@ -584,20 +599,45 @@ class policy_reader {
     }
 
     /**
-     * Whether an expression, the right side of an assignment, can change nothing: no assignment, increment, include,
-     * eval, variable variable or use of $defaults. The one test of both {@see self::changes_only_its_target()} and
-     * {@see self::changes_only_its_list()}.
+     * Whether an expression, the right side of an assignment, can change nothing: no token of EFFECT_TOKENS, no use of
+     * $defaults and none of the initial lists' variables, which a call can change by reference (array_push()) unseen by
+     * the lists' own reading, and no call but of a function in PURE_CALLS by its plain name (a method, a static or a
+     * dynamic call is never one). The one test of
+     * both {@see self::changes_only_its_target()} and {@see self::changes_only_its_list()}.
      *
      * @param array $tokens Tokens of the expression.
      * @return bool
      */
     private static function changes_nothing(array $tokens): bool {
-        foreach ($tokens as [$id, $text]) {
-            if ($text === '$defaults' || in_array($id, self::EFFECT_TOKENS, true)) {
+        foreach ($tokens as $index => [$id, $text]) {
+            if (
+                $text === '$defaults' || in_array($text, self::INITIAL_LISTS, true)
+                || in_array($id, self::EFFECT_TOKENS, true)
+                || ($text === '(' && !self::opens_a_pure_call_or_group($tokens, $index))
+            ) {
                 return false;
             }
         }
         return true;
+    }
+
+    /**
+     * Whether the '(' at a position groups, belongs to a construct (array(), isset(), a cast), or calls a function of
+     * PURE_CALLS by its plain name; false for any other call: another function, a method, or a call on a variable, a
+     * string or a result.
+     *
+     * @param array $tokens Tokens of the expression.
+     * @param int $index Position of the '('.
+     * @return bool
+     */
+    private static function opens_a_pure_call_or_group(array $tokens, int $index): bool {
+        [$id, $text] = $tokens[$index - 1] ?? [null, null];
+        if (in_array($id, [T_STRING, T_NAME_FULLY_QUALIFIED, T_NAME_QUALIFIED, T_NAME_RELATIVE], true)) {
+            $before = $tokens[$index - 2][0] ?? null;
+            return !in_array($before, [T_OBJECT_OPERATOR, T_NULLSAFE_OBJECT_OPERATOR], true)
+                && in_array(strtolower(ltrim($text, '\\')), self::PURE_CALLS, true);
+        }
+        return !in_array($id, [T_VARIABLE, T_CONSTANT_ENCAPSED_STRING, ')', ']', '}'], true);
     }
 
     /**

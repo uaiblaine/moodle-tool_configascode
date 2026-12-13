@@ -178,9 +178,11 @@ final class export_dashboard_test extends advanced_testcase {
         $state = $this->post(export_request::STEP_DOWNLOAD, $this->default_fields());
         $this->assertSame(export_request::FILE_DASHBOARD, $state['file']);
         $this->assertSame('prod.dashboard.php', $state['dashboard']['export']['file']['file']);
+        // The header's time is the second each text was rendered in, which two renders may not share.
+        $untimed = fn(string $text): string => preg_replace('/^ \* Generated at: .*$/m', '', $text);
         $this->assertSame(
-            $this->engine()->render('prod', $this->engine()->export('prod')['choices']),
-            $state['dashboard']['text']
+            $untimed($this->engine()->render('prod', $this->engine()->export('prod')['choices'])),
+            $untimed($state['dashboard']['text'])
         );
 
         $sink = $this->redirectEvents();

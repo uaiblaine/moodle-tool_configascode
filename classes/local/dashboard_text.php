@@ -21,13 +21,27 @@ namespace tool_configascode\local;
  * command prints.
  *
  * Everything returned is plain text, a block's title as its administrator wrote it included: a page escapes it where it
- * prints it.
+ * prints it. Every value a file or a block brings (titles, names, regions, markers, excerpts) goes through
+ * {@see self::clean()} here, the one place, since the command and the task log print these lines to a terminal.
  *
  * @package     tool_configascode
  * @copyright   2026 Anderson Blaine
  * @license     http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 final class dashboard_text {
+    /** The characters of a text's excerpt in a review note. */
+    private const EXCERPT_LENGTH = 120;
+
+    /**
+     * A value a file or a block brings, without control or text direction characters, which a terminal would run.
+     *
+     * @param string $text The value.
+     * @return string
+     */
+    public static function clean(string $text): string {
+        return initial_apply_page::plain($text);
+    }
+
     /**
      * A page's name.
      *
@@ -115,6 +129,9 @@ final class dashboard_text {
             initial_dashboard::SKIP_NOTALLOWED => get_string('dashboard_skip_notallowed', 'tool_configascode'),
             initial_dashboard::SKIP_CONFIGSAVE => get_string('dashboard_skip_configsave', 'tool_configascode'),
             initial_dashboard::SKIP_MULTIPLE => get_string('dashboard_skip_multiple', 'tool_configascode'),
+            initial_dashboard::SKIP_SECRET => get_string('dashboard_skip_secret', 'tool_configascode'),
+            initial_dashboard::SKIP_CONFIG => get_string('dashboard_skip_config', 'tool_configascode'),
+            initial_dashboard::SKIP_RECORDS => get_string('dashboard_skip_records', 'tool_configascode'),
             default => get_string('dashboard_skip_notinstalled', 'tool_configascode'),
         };
     }
@@ -139,7 +156,8 @@ final class dashboard_text {
 
     /**
      * The lines a plan prints: per page its action, the regions with their blocks (moved, added and hidden noted), what
-     * goes, what is skipped and which Text blocks hold upload markers; then the users' own Dashboards.
+     * goes, what is skipped, which Text blocks hold upload markers and which hold markup to review; then the users' own
+     * Dashboards.
      *
      * @param array $plan A plan of {@see initial_dashboard::plan()} without a refusal.
      * @return string[]
@@ -160,7 +178,8 @@ final class dashboard_text {
                 continue;
             }
             foreach ($pageplan['regions'] as $region => $blocks) {
-                $lines[] = '  ' . $region . ': ' . implode(', ', array_map([self::class, 'block_label'], $blocks));
+                $lines[] = '  ' . self::clean((string)$region) . ': '
+                    . implode(', ', array_map([self::class, 'block_label'], $blocks));
             }
             if ($pageplan['regions'] === []) {
                 $lines[] = '  ' . get_string('dashboard_emptypage', 'tool_configascode');
@@ -169,20 +188,23 @@ final class dashboard_text {
                 $lines[] = '  ' . get_string(
                     'dashboard_removed',
                     'tool_configascode',
-                    implode(', ', array_column($pageplan['removed'], 'title'))
+                    implode(', ', array_map([self::class, 'clean'], array_column($pageplan['removed'], 'title')))
                 );
             }
             foreach ($pageplan['skipped'] as $skip) {
-                $lines[] = '  ' . get_string('dashboard_skipped', 'tool_configascode', [
-                    'title' => $skip['title'],
-                    'block' => $skip['block'],
-                    'reason' => self::skip_label($skip['reason']),
-                ]);
+                $lines[] = '  ' . self::skipped_line($skip);
             }
             foreach ($pageplan['regions'] as $blocks) {
                 foreach ($blocks as $block) {
                     if ($block['markers']) {
                         $lines[] = '  ' . self::markers_line($block['title'], $block['markers']);
+                    }
+                }
+            }
+            foreach ($pageplan['regions'] as $blocks) {
+                foreach ($blocks as $block) {
+                    if ($block['markup']) {
+                        $lines[] = '  ' . self::review_line($block['title'], (string)$block['config']['text']);
                     }
                 }
             }
@@ -200,7 +222,7 @@ final class dashboard_text {
      * @return string
      */
     public static function block_label(array $block): string {
-        $label = $block['title'];
+        $label = self::clean($block['title']);
         if ($block['compare'] === initial_dashboard::COMPARE_ADDED) {
             $label = get_string('dashboard_blockadded', 'tool_configascode', $label);
         } else if ($block['compare'] === initial_dashboard::COMPARE_MOVED) {
@@ -218,9 +240,39 @@ final class dashboard_text {
      */
     public static function markers_line(string $title, array $markers): string {
         return get_string('dashboard_markers', 'tool_configascode', [
-            'title' => $title,
+            'title' => self::clean($title),
             'count' => count($markers),
-            'markers' => implode(' ', $markers),
+            'markers' => implode(' ', array_map([self::class, 'clean'], $markers)),
+        ]);
+    }
+
+    /**
+     * The line of a Text block whose text holds markup the Dashboard shows as written: its title and a short excerpt of
+     * the text, plain, for the administrator to review before the run.
+     *
+     * @param string $title The block's title.
+     * @param string $text The block's text.
+     * @return string
+     */
+    public static function review_line(string $title, string $text): string {
+        $excerpt = self::clean((string)preg_replace('/\s+/u', ' ', $text));
+        if (\core_text::strlen($excerpt) > self::EXCERPT_LENGTH) {
+            $excerpt = rtrim(\core_text::substr($excerpt, 0, self::EXCERPT_LENGTH)) . '…';
+        }
+        return get_string('dashboard_review', 'tool_configascode', ['title' => self::clean($title), 'excerpt' => $excerpt]);
+    }
+
+    /**
+     * The line of a block of the file that is not written.
+     *
+     * @param array $skip A block of a page plan's 'skipped'.
+     * @return string
+     */
+    private static function skipped_line(array $skip): string {
+        return get_string('dashboard_skipped', 'tool_configascode', [
+            'title' => self::clean($skip['title']),
+            'block' => self::clean($skip['block']),
+            'reason' => self::skip_label($skip['reason']),
         ]);
     }
 
@@ -254,11 +306,7 @@ final class dashboard_text {
         ])];
         foreach ($result['skipped'] as $skips) {
             foreach ($skips as $skip) {
-                $lines[] = get_string('dashboard_skipped', 'tool_configascode', [
-                    'title' => $skip['title'],
-                    'block' => $skip['block'],
-                    'reason' => self::skip_label($skip['reason']),
-                ]);
+                $lines[] = self::skipped_line($skip);
             }
         }
         foreach ($result['markers'] as $block) {

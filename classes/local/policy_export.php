@@ -18,6 +18,7 @@ namespace tool_configascode\local;
 
 use moodle_exception;
 use tool_configascode\helper;
+use tool_configascode\plugin_allowlist;
 use tool_configascode\preset_converter;
 use tool_configascode\presetshelper;
 
@@ -68,15 +69,22 @@ final class policy_export {
      *
      * What Site admin presets stores when it creates a preset from the current settings
      * ({@see \core_adminpresets\manager::export_preset()}) and then downloads, built in memory: every setting the admin
-     * tree lists, with its value and attributes, except core's sensible settings; and the enabled state of the plugins
-     * whose type can be disabled. Core's export also lists the plugins of types that cannot be disabled, as disabled,
-     * which the converter would turn into denylist entries for every local and admin tool plugin.
+     * tree lists, with its value and attributes; and the enabled state of the plugins whose type can be disabled. Core's
+     * export also lists the plugins of types that cannot be disabled, as disabled, which the converter would turn into
+     * denylist entries for every local and admin tool plugin.
      *
-     * @return array{0: string, 1: string} The XML and the name the policy's docblock cites.
+     * A setting {@see presetshelper::is_secret()} judges a secret is written without its value, and named in the third
+     * element, so the converter refuses it as a secret: no secret is ever serialised. Factors and log stores are written
+     * with their real state, 1 or 0, as {@see plugin_allowlist::is_enabled()} reads it (core's per-plugin state reads 0 for
+     * every one of them); filters and repositories with core's own codes, which the converter reads per type.
+     *
+     * @return array{0: string, 1: string, 2: string[]} The XML, the name the policy's docblock cites and the 'plugin/name'
+     *     of the settings whose value was withheld.
      */
     public static function site_settings_xml(): array {
         self::load_xml_writer();
-        $sensible = array_flip(explode(',', str_replace(' ', '', (string)get_config('adminpresets', 'sensiblesettings'))));
+        $rules = new presetshelper('');
+        $withheld = [];
 
         $output = new \memory_xml_output();
         $writer = new \xml_writer($output);
@@ -91,10 +99,14 @@ final class policy_export {
             $writer->begin_tag($tag);
             $writer->begin_tag('SETTINGS');
             foreach ($settings as $name => $setting) {
-                if (isset($sensible["{$name}@@{$plugin}"])) {
-                    continue;
+                $key = strtolower($plugin) . '/' . strtolower($name);
+                $value = (string)$setting->get_value();
+                $attributes = self::attributes($plugin, $setting, $rules);
+                if ($rules->is_secret(strtolower($plugin), strtolower($name), $value)) {
+                    $withheld[] = $key;
+                    $value = '';
                 }
-                $writer->full_tag(strtoupper($name), $setting->get_value(), self::attributes($plugin, $setting));
+                $writer->full_tag(strtoupper($name), $value, $attributes);
             }
             $writer->end_tag('SETTINGS');
             $writer->end_tag($tag);
@@ -111,7 +123,9 @@ final class policy_export {
             }
             $writer->begin_tag(strtoupper($type));
             foreach (array_keys($plugins) as $name) {
-                $writer->full_tag(strtoupper($name), $class::get_enabled_plugin($name));
+                $state = in_array($type, ['factor', 'logstore'], true)
+                    ? (int)plugin_allowlist::is_enabled($type, $name) : $class::get_enabled_plugin($name);
+                $writer->full_tag(strtoupper($name), $state);
             }
             $writer->end_tag(strtoupper($type));
         }
@@ -119,7 +133,18 @@ final class policy_export {
 
         $writer->end_tag('PRESET');
         $writer->stop();
-        return [$output->get_allcontents(), 'current-site-settings.xml'];
+        return [$output->get_allcontents(), 'current-site-settings.xml', $withheld];
+    }
+
+    /**
+     * The site's own settings as the source of a conversion: the one source whose factor and log store states the
+     * converter believes, and whose withheld secrets it refuses.
+     *
+     * @return presetshelper
+     */
+    public static function site_settings_source(): presetshelper {
+        [$xml, $name, $withheld] = self::site_settings_xml();
+        return presetshelper::from_site_settings($xml, $name, $withheld);
     }
 
     /**
@@ -131,11 +156,18 @@ final class policy_export {
      * ({@see \core_adminpresets\local\setting\adminpresets_admin_setting_configtime}) puts the default in place of
      * minutes that are no multiple of five, which a policy would then force.
      *
+     * An attribute that holds a secret by the converter's rule is left out, as a setting's value is.
+     *
      * @param string $plugin Plugin name, 'none' for core.
      * @param \core_adminpresets\local\setting\adminpresets_setting $setting The setting as core's reader holds it.
+     * @param presetshelper $rules The rules that judge a secret.
      * @return array Values by attribute name.
      */
-    private static function attributes(string $plugin, \core_adminpresets\local\setting\adminpresets_setting $setting): array {
+    private static function attributes(
+        string $plugin,
+        \core_adminpresets\local\setting\adminpresets_setting $setting,
+        presetshelper $rules
+    ): array {
         global $DB;
         $attributes = $setting->get_attributes_values() ?: [];
         foreach (array_keys(companion_settings::of($setting->get_settingdata())) as $name) {
@@ -147,7 +179,11 @@ final class policy_export {
                 $attributes[$name] = $stored;
             }
         }
-        return $attributes;
+        return array_filter(
+            $attributes,
+            fn($value, $name): bool => !$rules->is_secret(strtolower($plugin), strtolower((string)$name), (string)$value),
+            ARRAY_FILTER_USE_BOTH
+        );
     }
 
     /**
@@ -201,27 +237,6 @@ final class policy_export {
     }
 
     /**
-     * Writes preset XML to a file of this request's own directory, removed when the request ends, for
-     * {@see presetshelper}, which reads a file and cites its base name in the generated docblock.
-     *
-     * @param string $xml The preset XML.
-     * @param string $sourcename Name of the source (preset or uploaded file); cleaned, with '.xml' added when missing.
-     * @return string Absolute path of the file.
-     * @throws moodle_exception When the file cannot be written; the message names no path.
-     */
-    public static function source_file(string $xml, string $sourcename): string {
-        $basename = clean_filename(trim($sourcename)) ?: 'preset';
-        if (!str_ends_with(strtolower($basename), '.xml')) {
-            $basename .= '.xml';
-        }
-        $path = make_request_directory() . DIRECTORY_SEPARATOR . $basename;
-        if (file_put_contents($path, $xml) !== strlen($xml)) {
-            throw new moodle_exception('export_failed', 'tool_configascode');
-        }
-        return $path;
-    }
-
-    /**
      * Converts preset XML into the text of a policy file.
      *
      * @param string $xml The preset XML.
@@ -233,19 +248,31 @@ final class policy_export {
      * @throws moodle_exception When the environment is invalid, or the preset or the generated policy is refused.
      */
     public static function generate(string $xml, string $sourcename, string $environment): array {
+        return self::generate_from(presetshelper::from_xml($xml, $sourcename), $environment);
+    }
+
+    /**
+     * Converts a source into the text of a policy file: a preset's XML, or the site's own settings
+     * ({@see self::site_settings_source()}).
+     *
+     * @param presetshelper $source The source, with the rules.
+     * @param string $environment Environment the policy is for; names the file.
+     * @return array As {@see self::generate()}.
+     * @throws moodle_exception When the environment is invalid, or the preset or the generated policy is refused.
+     */
+    public static function generate_from(presetshelper $source, string $environment): array {
         if (!self::is_valid_environment($environment)) {
             throw new moodle_exception('export_invalidenvironment', 'tool_configascode');
         }
         $environment = helper::normalise_environment($environment);
 
-        $helper = new presetshelper(self::source_file($xml, $sourcename));
-        $content = $helper->get_policy_content();
+        $content = $source->get_policy_content();
 
         return [
             'content' => $content,
             'filename' => $environment . '.php',
             'environment' => $environment,
-            'messages' => $helper->get_messages(),
+            'messages' => $source->get_messages(),
         ];
     }
 }

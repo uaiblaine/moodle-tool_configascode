@@ -84,6 +84,15 @@ final class initial_dashboard {
     /** A second block of a kind that allows one per page. */
     public const SKIP_MULTIPLE = 'multiple';
 
+    /** The block's settings hold a secret, which belongs in config.php: the rule the export applies. */
+    public const SKIP_SECRET = 'secret';
+
+    /** The block's settings are not the ones its own edit form stores ({@see dashboard_file::block_config_refused()}). */
+    public const SKIP_CONFIG = 'config';
+
+    /** The block or its settings name records of a site (a feed, a glossary, a course): the rule the export applies. */
+    public const SKIP_RECORDS = 'records';
+
     /** A block the export can carry whole. */
     public const CLASS_EXPORTABLE = 'exportable';
 
@@ -357,9 +366,10 @@ final class initial_dashboard {
      * @return array An array with 'page', 'pageid' (?int), 'action' (an ACTION_ constant), 'coreown' (bool: the page holds
      *     core's own blocks by name, region and order), 'live' (the blocks the page holds now, as {@see self::live_blocks()}
      *     with 'title'), 'regions' (by region, the blocks the run writes, each with 'block', 'title', 'visible', 'config',
-     *     'compare' (a COMPARE_ constant against the page now) and 'markers' (string[], plain text: upload markers in a Text
-     *     block's text)), 'removed' (blocks of the page now that the file does not hold: 'block', 'title', 'region') and
-     *     'skipped' (blocks of the file not written: 'block', 'title', 'region', 'reason', a SKIP_ constant).
+     *     'compare' (a COMPARE_ constant against the page now), 'markers' (string[], plain text: upload markers in a Text
+     *     block's text) and 'markup' (bool: a Text block whose text holds markup, to review)), 'removed' (blocks of the
+     *     page now that the file does not hold: 'block', 'title', 'region') and 'skipped' (blocks of the file not
+     *     written: 'block', 'title', 'region', 'reason', a SKIP_ constant).
      */
     private function page_plan(string $mode, string $page, array $regions): array {
         $pageid = self::page_id($page);
@@ -381,6 +391,7 @@ final class initial_dashboard {
                     'title' => $title,
                     'compare' => null,
                     'markers' => ($entry['block'] === 'html' && is_string($text)) ? dashboard_markers::find($text) : [],
+                    'markup' => $entry['block'] === 'html' && is_string($text) && self::holds_markup($text, $entry['config']),
                 ];
             }
         }
@@ -423,14 +434,24 @@ final class initial_dashboard {
         global $DB;
         $this->installed ??= $DB->get_records_menu('block', null, '', 'name, visible');
         $name = $entry['block'];
+        // The export's rule, asked first: a block that is skipped anyway still says it carried a secret.
+        if (self::holds_secret($entry['config'])) {
+            return self::SKIP_SECRET;
+        }
         if (!array_key_exists($name, $this->installed) || !block_load_class($name)) {
             return self::SKIP_NOTINSTALLED;
         }
         if (empty($this->installed[$name])) {
             return self::SKIP_DISABLED;
         }
+        if (in_array($name, self::RECORD_BLOCKS, true) || self::names_records($name, $entry['config'])) {
+            return self::SKIP_RECORDS;
+        }
         if ($entry['config'] !== [] && !self::config_writable($name)) {
             return self::SKIP_CONFIGSAVE;
+        }
+        if (dashboard_file::block_config_refused($name, $entry['config'])) {
+            return self::SKIP_CONFIG;
         }
         if (!blocks_name_allowed_in_format($name, self::PAGETYPE)) {
             return self::SKIP_NOTALLOWED;
@@ -950,6 +971,9 @@ final class initial_dashboard {
             $reason = ($error === dashboard_file::UNREAD_PLUGINFILE) ? self::REASON_FILES : self::REASON_CONFIG;
             return ['reason' => $reason] + $block;
         }
+        if (dashboard_file::block_config_refused($name, $config)) {
+            return ['reason' => self::REASON_CONFIG] + $block;
+        }
         return ['class' => $markers ? self::CLASS_MARKERS : self::CLASS_EXPORTABLE, 'config' => $config,
             'markers' => $markers] + $block;
     }
@@ -978,6 +1002,22 @@ final class initial_dashboard {
             }
         }
         return false;
+    }
+
+    /**
+     * Whether a Text block's text holds markup the Dashboard shows as written: a tag or a Markdown link, in any format but
+     * plain text, which core prints escaped.
+     *
+     * @param string $text The text.
+     * @param array $config The block's settings, for its format.
+     * @return bool
+     */
+    private static function holds_markup(string $text, array $config): bool {
+        if ((string)($config['format'] ?? FORMAT_HTML) === FORMAT_PLAIN) {
+            return false;
+        }
+        // A Markdown link is inline ("](") or a reference definition on a line of its own ("[1]: url").
+        return str_contains($text, '<') || str_contains($text, '](') || preg_match('/^ {0,3}\[[^\]\n]+\]:/m', $text) === 1;
     }
 
     /**

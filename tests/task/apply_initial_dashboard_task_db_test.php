@@ -405,4 +405,24 @@ final class apply_initial_dashboard_task_db_test extends advanced_testcase {
         $this->assertTrue($this->done());
         $this->assertTrue($DB->record_exists('my_pages', ['userid' => $user->id, 'private' => 1]));
     }
+
+    /**
+     * The task's log prints block titles without control or text direction characters: an escape sequence, a carriage
+     * return and a right-to-left override in a skipped block's title and in a Text block's marker line are gone, and the
+     * words stay.
+     */
+    public function test_the_log_holds_no_control_characters(): void {
+        $evil = 'A' . chr(27) . '[31mB' . "\r" . 'C' . "\u{202E}" . 'D';
+        file_put_contents($this->directory . '/prod.dashboard.php', "<?php\ndefined('MOODLE_INTERNAL') || die();\n"
+            . "\$dashboard['__default']['content'] = [\n"
+            . "    ['block' => 'nosuchblock', 'config' => ['title' => '{$evil}']],\n"
+            . "    ['block' => 'html', 'config' => ['title' => '{$evil}', 'text' => '<p>[Image to upload: a.png]</p>']],\n"
+            . "];\n");
+
+        $log = $this->run_task();
+
+        $this->assertTrue($this->done());
+        $this->assertDoesNotMatchRegularExpression('/[\x{1B}\r\x{202E}]/u', $log);
+        $this->assertSame(2, substr_count($log, 'A [31mB C D'));
+    }
 }

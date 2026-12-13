@@ -112,7 +112,7 @@ final class export_table {
     private ?array $settings = null;
 
     /**
-     * The table of a source given as XML, its file written to this request's own directory.
+     * The table of a preset given as XML: a stored preset or an uploaded file, read in memory.
      *
      * @param string $xml The source's XML.
      * @param string $sourcename Name of the source, cited in the generated docblocks.
@@ -121,10 +121,22 @@ final class export_table {
      * @throws moodle_exception When the environment is invalid or the source cannot be read.
      */
     public static function from_source(string $xml, string $sourcename, string $environment): self {
+        return self::from_rules(presetshelper::from_xml($xml, $sourcename), $environment);
+    }
+
+    /**
+     * The table of a source the rules already hold: a preset's XML, or the site's own settings
+     * ({@see policy_export::site_settings_source()}).
+     *
+     * @param presetshelper $rules The source, with the rules every row and file goes through.
+     * @param string $environment The environment the files are for.
+     * @return self
+     * @throws moodle_exception When the environment is invalid or the source cannot be read.
+     */
+    public static function from_rules(presetshelper $rules, string $environment): self {
         if (!policy_export::is_valid_environment($environment)) {
             throw new moodle_exception('export_invalidenvironment', 'tool_configascode');
         }
-        $rules = new presetshelper(policy_export::source_file($xml, $sourcename));
         return new self($rules, new policy_reader($rules), $environment);
     }
 
@@ -519,6 +531,7 @@ final class export_table {
         }
 
         $disabled = array_flip($this->rules->get_denylist());
+        array_push($this->leftout, ...$this->rules->get_plugin_state_notices());
         $deployed = $files['env']['denylist'] + $files['common']['denylist'] + $files['envinitial']['denylist']
             + $files['commoninitial']['denylist'];
         foreach (array_keys($disabled + $deployed) as $component) {
