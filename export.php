@@ -20,7 +20,9 @@
  *
  * Three steps: the source form, the table of settings, the preview of both files. Each later step is a POST that
  * carries the source again and the choices as one JSON field; the server reads the source again and builds every
- * value from it ({@see \tool_configascode\local\export_request}).
+ * value from it ({@see \tool_configascode\local\export_request}). The Dashboard source has its own second and third
+ * steps, the blocks of the two default pages and the preview of <environment>.dashboard.php, whose choices are posted as
+ * pages[] and blocks[] radios and rendered again by {@see \tool_configascode\local\initial_dashboard::render()}.
  *
  * @package     tool_configascode
  * @copyright   2026 Anderson Blaine
@@ -41,29 +43,13 @@ $url = new moodle_url('/admin/tool/configascode/export.php');
 $form = new export_form($url);
 $step = optional_param('step', '', PARAM_ALPHA);
 
-$state = [
-    'request' => null,
-    'table' => null,
-    'choices' => null,
-    'result' => null,
-    'file' => null,
-    'usefiles' => true,
-    'error' => null,
-    'dropped' => 0,
-];
+$state = export_request::empty_state();
 if ($step !== '') {
     $state = export_request::handle($step);
 } else if ($data = $form->get_data()) {
-    try {
-        $state['request'] = export_request::from_form($data);
-        $state['table'] = $state['request']->table();
-    } catch (moodle_exception $e) {
-        // The converter's own messages name the temporary file on the server; the page says what failed, not where.
-        $state['request'] = null;
-        $state['error'] = export_page::error_message($e);
-    }
+    $state = export_request::start($data);
 }
-['request' => $request, 'table' => $table, 'result' => $result, 'file' => $file] = $state;
+['request' => $request, 'table' => $table, 'result' => $result, 'file' => $file, 'dashboard' => $dashboard] = $state;
 
 if ($result !== null) {
     \tool_configascode\event\policy_exported::create([
@@ -71,7 +57,10 @@ if ($result !== null) {
         'other' => $request->event_other($result['environment'], $file),
     ])->trigger();
 
-    if ($file !== null) {
+    if ($file === export_request::FILE_DASHBOARD) {
+        header('X-Content-Type-Options: nosniff');
+        send_file($dashboard['text'], $dashboard['export']['file']['file'], 0, 0, true, true, 'text/plain');
+    } else if ($file !== null) {
         header('X-Content-Type-Options: nosniff');
         send_file($result[$file]['content'], $result[$file]['filename'], 0, 0, true, true, 'text/plain');
     }
@@ -96,6 +85,16 @@ if ($state['dropped'] > 0) {
 
 if ($request === null) {
     $form->display();
+} else if ($dashboard !== null && $result === null) {
+    echo $OUTPUT->render_from_template(
+        'tool_configascode/export_dashboard',
+        export_page::dashboard_context($request, $dashboard['export'], $dashboard['choices'])
+    );
+} else if ($dashboard !== null) {
+    echo $OUTPUT->render_from_template(
+        'tool_configascode/export_dashboard_file',
+        export_page::dashboard_file_context($request, $dashboard['export'], $dashboard['choices'], $dashboard['text'])
+    );
 } else if ($result === null) {
     echo $OUTPUT->render_from_template(
         'tool_configascode/export_table',

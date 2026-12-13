@@ -44,11 +44,14 @@ $string['apply_fullvalue'] = 'Full value';
 $string['apply_group_skip'] = 'Not written ({$a})';
 $string['apply_group_unchanged'] = 'Unchanged ({$a})';
 $string['apply_group_write'] = 'Will be written ({$a})';
+$string['apply_initial_dashboard_task'] = 'Apply the initial Dashboard';
 $string['apply_initial_plugins_task'] = 'Apply the initial plugin lists';
 $string['apply_mode'] = 'What to apply';
 $string['apply_mode_missing'] = 'Missing settings only';
+$string['apply_mode_missing_dashboard'] = 'A default page is written only while it still holds core\'s own blocks.';
 $string['apply_mode_missing_desc'] = 'Writes the initial value where a setting has none, and keeps saved values. As on its settings page, saving a setting may change related ones.';
 $string['apply_mode_reset'] = 'Reset';
+$string['apply_mode_reset_dashboard'] = 'Replaces every block of the default pages.';
 $string['apply_mode_reset_desc'] = 'Writes every initial value, replacing what was saved since.';
 $string['apply_nofiles'] = 'No initial settings are deployed for the environment {$a}.';
 $string['apply_nothing'] = 'There is nothing to write in this mode.';
@@ -72,6 +75,7 @@ $string['applyinitial_intro'] = 'Core reads the initial files only for settings 
 $string['applyrefused'] = 'The initial settings were not applied. {$a}';
 $string['applyrefused_changed'] = 'The initial settings were not applied: they are no longer what the preview showed. Check the table again.';
 $string['applyrefused_mode'] = 'Choose what to apply: missing settings only, or reset.';
+$string['applyrefused_resetusers'] = 'Every user\'s own Dashboard is reset only with the initial Dashboard in reset mode.';
 $string['applyrefused_unreadfile'] = '{$a} could not be read, so nothing can be applied.';
 $string['applyrefused_unreadstatement'] = '{$a->file}, line {$a->line}, holds a statement that cannot be followed without running it, and it may change any setting.';
 $string['checkconfigascode_check'] = 'Configuration as Code policy check';
@@ -114,12 +118,107 @@ Without --run, prints what would happen and writes nothing.
 Options:
 --mode=missing  Write only the settings that have no value (default).
 --mode=reset    Write every setting the initial files declare.
+--dashboard     Apply the initial Dashboard file (<environment>.dashboard.php) instead of the settings. With
+                --mode=missing a default page is written only while it still holds core\'s own blocks; with
+                --mode=reset every page of the file that differs is replaced.
+--reset-users   Only with --dashboard and --mode=reset: after the default Dashboard is written, reset every user\'s own
+                Dashboard, as "Reset Dashboard for all users" does. It cannot be undone.
 --run           Apply.
 -h, --help      Print this help.
 
-Example:
-$ sudo -u www-data env ENV=prod php admin/tool/configascode/cli/applyinitial.php --mode=reset';
+Examples:
+$ sudo -u www-data env ENV=prod php admin/tool/configascode/cli/applyinitial.php --mode=reset
+$ sudo -u www-data env ENV=prod php admin/tool/configascode/cli/applyinitial.php --dashboard --mode=reset --reset-users';
+$string['cli_applyinitial_resetusers'] = '--reset-users needs --dashboard and --mode=reset.';
 $string['cli_convertpresets_heading'] = 'Convert a site admin preset into a Configuration as Code policy file';
+$string['dashboard_action_create'] = 'Write the file\'s blocks (the page still holds core\'s own)';
+$string['dashboard_action_keep'] = 'Keep: the page was edited. Choose reset to replace it.';
+$string['dashboard_action_nopage'] = 'Not written: this site has no such page';
+$string['dashboard_action_replace'] = 'Replace';
+$string['dashboard_action_same'] = 'Already set';
+$string['dashboard_after'] = 'After';
+$string['dashboard_badge_create'] = 'Write';
+$string['dashboard_badge_keep'] = 'Keep';
+$string['dashboard_badge_nopage'] = 'Not written';
+$string['dashboard_badge_replace'] = 'Replace';
+$string['dashboard_blockadded'] = '{$a} (new)';
+$string['dashboard_blockhidden'] = '{$a} (hidden)';
+$string['dashboard_blockmoved'] = '{$a} (moved)';
+$string['dashboard_blockremoved'] = '{$a} (removed)';
+$string['dashboard_chipskipped'] = '{$a->title}: {$a->reason}, skipped';
+$string['dashboard_col_infile'] = 'In the file';
+$string['dashboard_col_now'] = 'Now';
+$string['dashboard_col_page'] = 'Page';
+$string['dashboard_col_result'] = 'What happens';
+$string['dashboard_confirm_body'] = 'The default Dashboard is replaced, and then the Dashboard of each of the {$a} users who changed theirs is deleted. They lose the blocks they added and start again from the new default page.';
+$string['dashboard_confirm_continue'] = 'Replace and reset {$a} Dashboards';
+$string['dashboard_confirm_title'] = 'Reset {$a} Dashboards?';
+$string['dashboard_confirm_undo'] = 'This cannot be undone.';
+$string['dashboard_done'] = 'Default pages replaced: {$a->pages}. Dashboards reset: {$a->users}.';
+$string['dashboard_dryrun'] = 'Nothing was written. Run again with --run to write the default pages: {$a}.';
+$string['dashboard_emptypage'] = 'no blocks';
+$string['dashboard_heading'] = 'Default Dashboard and My courses page';
+$string['dashboard_infile'] = 'Blocks: {$a}';
+$string['dashboard_intro'] = 'From {$a}. Users who never changed their Dashboard see the new blocks at once; users who did keep their own until their Dashboard is reset.';
+$string['dashboard_legend_added'] = 'Added';
+$string['dashboard_legend_moved'] = 'Moved';
+$string['dashboard_legend_removed'] = 'Removed';
+$string['dashboard_legend_rewrite'] = 'Every block is written again, so a block that stays loses what was set on it here and takes the file\'s settings.';
+$string['dashboard_markerfile'] = '[File to upload: {$a}]';
+$string['dashboard_markerimage'] = '[Image to upload: {$a}]';
+$string['dashboard_markers'] = 'to do: {$a->title} holds {$a->count} upload marker(s); upload each file by hand where its marker is: {$a->markers}';
+$string['dashboard_markersafter'] = 'After the replace, {$a->title} shows {$a->markers}: edit the block and upload each file where its marker is.';
+$string['dashboard_markersdone'] = '{$a->title} shows {$a->markers}: edit the block and upload each file where its marker is.';
+$string['dashboard_markerunnamed'] = 'unnamed file';
+$string['dashboard_nofile'] = '{$a} is not deployed: there is no initial Dashboard to apply.';
+$string['dashboard_note_keep'] = 'The page was edited. Choose Reset to replace it.';
+$string['dashboard_note_nopage'] = 'This site has no such page.';
+$string['dashboard_note_same'] = 'The page holds the file\'s blocks: nothing to write.';
+$string['dashboard_nothing'] = 'There is nothing to write in this mode.';
+$string['dashboard_now'] = 'Now';
+$string['dashboard_now_core'] = 'Core\'s own: {$a} blocks';
+$string['dashboard_now_edited'] = 'Edited since install: {$a} blocks';
+$string['dashboard_page_courses'] = 'My courses';
+$string['dashboard_page_default'] = 'Default Dashboard';
+$string['dashboard_pageline'] = '{$a->name} ({$a->page}): {$a->action}';
+$string['dashboard_refusalintro'] = 'This node cannot apply the default pages.';
+$string['dashboard_region'] = '{$a->name} ({$a->region})';
+$string['dashboard_region_content'] = 'Content';
+$string['dashboard_removed'] = 'removed: {$a}';
+$string['dashboard_resetusers'] = 'Also reset every user\'s own Dashboard';
+$string['dashboard_resetusers_desc'] = '{$a} users changed their Dashboard. Their own blocks are deleted and they start again from the default page. The same as "Reset Dashboard for all users" on the default Dashboard page. My courses has no per-user copies.';
+$string['dashboard_run_missing'] = 'Write the default pages: {$a}';
+$string['dashboard_run_reset'] = 'Replace the default pages: {$a}';
+$string['dashboard_skip_configsave'] = 'its settings are saved by its own code, which a file cannot feed';
+$string['dashboard_skip_disabled'] = 'disabled on this site';
+$string['dashboard_skip_multiple'] = 'only one fits on a page';
+$string['dashboard_skip_notallowed'] = 'cannot be added to this page';
+$string['dashboard_skip_notinstalled'] = 'not installed on this site';
+$string['dashboard_skipped'] = 'skipped: {$a->title} (block_{$a->block}): {$a->reason}';
+$string['dashboard_usercopies_kept'] = 'Users\' own Dashboards: kept ({$a} changed; --reset-users resets them)';
+$string['dashboard_usercopies_reset'] = 'Users\' own Dashboards: {$a} reset after the default Dashboard is written';
+$string['dashboardexport_badchoice'] = 'The choices sent name a page or a block that cannot be exported from this site. Load the blocks again.';
+$string['dashboardexport_reason_config'] = 'Its settings hold values a file cannot carry.';
+$string['dashboardexport_reason_configsave'] = 'Its settings are saved by its own code, which a file cannot feed.';
+$string['dashboardexport_reason_files'] = 'It holds files of its own, which cannot travel.';
+$string['dashboardexport_reason_notinstalled'] = 'Its code is not on this site.';
+$string['dashboardexport_reason_records'] = 'Its settings name records of this site. Add the block and set it up again on the new site.';
+$string['dashboardexport_reason_secret'] = 'Its settings hold a secret, which belongs in config.php and never in a file.';
+$string['dashboardexport_reason_undecodable'] = 'Its stored settings cannot be read.';
+$string['dashboardexport_unwritable'] = 'The Dashboard file could not be written from these blocks.';
+$string['dashboardinitial_unread'] = 'Initial Dashboard not applied: {$a}';
+$string['dashboardinitial_wait'] = 'Initial Dashboard not applied yet, tried again in an hour or once the environment is accepted: {$a}';
+$string['dashboardrefused_resetusersnopage'] = '{$a} holds no default Dashboard this site has, so users\' own Dashboards are not reset to it.';
+$string['dashboardrefused_unread'] = '{$a->file}, line {$a->line}, cannot be read: {$a->reason} No page is written.';
+$string['dashboardunread_block'] = 'a block name is not one.';
+$string['dashboardunread_config'] = 'a block\'s settings hold something the file cannot carry: only text, numbers, true, false, null, FORMAT_ constants and arrays two levels deep.';
+$string['dashboardunread_duplicate'] = 'a page or region is written twice, or a key twice in one array.';
+$string['dashboardunread_entry'] = 'an entry is not a block with \'block\', and optionally \'visible\' and \'config\'.';
+$string['dashboardunread_file'] = 'the file is too large, a link out of the policy directory, or not readable.';
+$string['dashboardunread_page'] = 'the page is neither __default nor __courses.';
+$string['dashboardunread_pluginfile'] = 'a text names a file uploaded on another site (@@PLUGINFILE@@).';
+$string['dashboardunread_region'] = 'the region name is not one core stores.';
+$string['dashboardunread_statement'] = 'it is not a $dashboard assignment of the file\'s shape.';
 $string['emptypresetfile'] = 'The preset XML file is empty: {$a}';
 $string['enforce_plugin_allowlist_task'] = 'Enforce plugin allowlist';
 $string['enforce_plugin_allowlist_task_enabled'] = 'Enable plugin allowlist enforcement task';
@@ -144,6 +243,7 @@ $string['export_choicefilter'] = 'Choice';
 $string['export_choicegroup'] = 'In the export: {$a}';
 $string['export_choicesdropped'] = '{$a} of the choices sent could not be restored: their settings are not in the table, cannot be exported or cannot be marked that way. Check the table before previewing again.';
 $string['export_choose'] = 'Choose settings';
+$string['export_chooseblocks'] = 'Choose blocks';
 $string['export_clearfilters'] = 'Clear the filters';
 $string['export_clearselection'] = 'Clear selection';
 $string['export_col_choice'] = 'In the export';
@@ -160,6 +260,48 @@ $string['export_counter_forced'] = 'Forced';
 $string['export_counter_initial'] = 'Initial';
 $string['export_counter_leaveout'] = 'Left out';
 $string['export_counter_locked'] = 'Cannot be exported';
+$string['export_dashboard_added'] = 'Not in the deployed file';
+$string['export_dashboard_back'] = 'Back';
+$string['export_dashboard_backtoblocks'] = 'Back to the blocks';
+$string['export_dashboard_blockchoice'] = '{$a}: in the export or left out';
+$string['export_dashboard_blockin'] = 'In the export';
+$string['export_dashboard_blockleftout'] = '{$a->page}, {$a->title}: left out.';
+$string['export_dashboard_blockname'] = '{$a->title} (block_{$a->block})';
+$string['export_dashboard_blockout'] = 'Leave out';
+$string['export_dashboard_cannot'] = 'cannot be exported. {$a}';
+$string['export_dashboard_cannotbadge'] = 'Cannot be exported';
+$string['export_dashboard_compare_added'] = '{$a} added';
+$string['export_dashboard_compare_moved'] = '{$a} in another place';
+$string['export_dashboard_compare_removed'] = '{$a} removed';
+$string['export_dashboard_compared'] = 'Compared with the deployed {$a->file} ({$a->count} blocks): {$a->added} added, {$a->removed} removed, {$a->moved} in another place.';
+$string['export_dashboard_compareline'] = '{$a->page}: {$a->blocks}';
+$string['export_dashboard_coursesdesc'] = 'one page for everybody';
+$string['export_dashboard_defaultdesc'] = 'default page, every user\'s starting point';
+$string['export_dashboard_deploy'] = 'Save the file in the policy directory of the plugin on every web node, through the deployment that delivers the code. This page writes nothing on the server.';
+$string['export_dashboard_hidden'] = 'Hidden';
+$string['export_dashboard_leftoutsummary'] = 'Left out of the file by choice: {$a}';
+$string['export_dashboard_markercount'] = 'Uploaded files replaced by markers: {$a}';
+$string['export_dashboard_markersreplaced'] = '{$a->page}, {$a->title}: uploaded files replaced by markers in the text: {$a->count}. Upload them again on the new site where the markers are.';
+$string['export_dashboard_markerwarning'] = '{$a->name} is uploaded to this block and cannot travel. The text is exported with {$a->marker} in its place: upload the file there on the new site.';
+$string['export_dashboard_moved'] = 'In another place than in the file';
+$string['export_dashboard_nofile'] = 'No {$a} is deployed yet: every block that can be exported starts in the export.';
+$string['export_dashboard_nosettings'] = 'No settings of its own';
+$string['export_dashboard_notexported'] = '{$a->page}, {$a->title}: not exported. {$a->reason}';
+$string['export_dashboard_pagechoice'] = '{$a}: in the file or left out';
+$string['export_dashboard_pagein'] = 'In the file';
+$string['export_dashboard_pageleftout'] = '{$a}: left out of the file. Applying the file leaves this page as it is.';
+$string['export_dashboard_pageout'] = 'Leave out the page';
+$string['export_dashboard_pagesummary'] = '{$a->total} blocks · {$a->in} in the export · {$a->cannot} cannot be exported';
+$string['export_dashboard_preview'] = 'Preview the file';
+$string['export_dashboard_removedsince'] = 'Removed since the file: {$a}. Listed in the preview.';
+$string['export_dashboard_settings'] = 'Settings: {$a}';
+$string['export_dashboard_textlimit'] = 'Text blocks are exported without their uploaded images and files. Each one is replaced in the text by a marker, such as {$a}. After the file is applied, edit the block on the new site and upload the file where the marker is.';
+$string['export_dashboard_textmarkers'] = 'Markers in {$a->title}: {$a->count}.';
+$string['export_dashboard_travelsummary'] = 'Blocks that do not travel whole: {$a}';
+$string['export_dashboard_unread'] = 'The deployed {$a->file}, line {$a->line}, cannot be read: {$a->reason} The blocks are not compared with it.';
+$string['export_dashboard_visible'] = 'Visible';
+$string['export_dashboard_warning'] = 'Before you export: {$a} blocks do not travel whole.';
+$string['export_dashboard_warningnone'] = 'Before you export';
 $string['export_defaultsheading'] = 'Once per site, in local/defaults.php';
 $string['export_defaultsintro'] = 'Core reads the initial file through these lines, which the site adds to its own local/defaults.php. The initial values then become the settings\' defaults: written when Moodle is installed and when a setting first appears, and shown as "Default" in the administration. A setting that already has a value keeps it: this plugin has no command yet that applies the initial values to a site that exists.';
 $string['export_deploy'] = 'Save each file in the policy directory of the plugin on every web node, through the deployment that delivers the code. This page writes nothing on the server.';
@@ -201,6 +343,7 @@ $string['export_invalidenvironment'] = 'Enter an environment name of letters, di
 $string['export_keep'] = 'Keep this';
 $string['export_keepall'] = 'Keep all the file values';
 $string['export_keptall'] = 'Keeping the file value of {$a} settings.';
+$string['export_kind_dashboard'] = 'Initial Dashboard';
 $string['export_kind_forced'] = 'Forced';
 $string['export_kind_initial'] = 'Initial';
 $string['export_leftoutsummary'] = '{$a} settings or sections of the source cannot be exported';
@@ -257,17 +400,21 @@ $string['export_shown'] = '{$a->listed} of {$a->total} settings listed';
 $string['export_showselected'] = 'Show selected';
 $string['export_skipped'] = '{$a} skipped: they can only be forced or left out.';
 $string['export_source'] = 'Source';
+$string['export_source_dashboard'] = 'The default Dashboard and My courses page';
+$string['export_source_dashboard_desc'] = 'The blocks every new user starts with. They become the environment\'s file, such as prod.dashboard.php, applied when a site is installed and by "Apply initial settings".';
 $string['export_source_help'] = 'Which settings become the policy.
 
 * **The current settings of this site**: every setting of the site administration as it is now, and which plugins are enabled or disabled.
 * **A preset of this site**: one of the presets listed on the "Site admin presets" page. The presets that come with Moodle ("Starter" and "Full") hold only a few settings.
 * **An uploaded preset file**: an XML file exported from "Site admin presets" on this site or another one.
+* **The default Dashboard and My courses page**: the blocks of the two default pages, chosen block by block, as the environment\'s file, such as prod.dashboard.php, instead of the settings.
 
 When to use each one:
 
 * To copy this site\'s configuration to another environment, choose **The current settings of this site**.
 * To apply a curated set of settings, keep it as a preset on the "Site admin presets" page and choose **A preset of this site**.
 * To bring the settings of another site, export its preset there and choose **An uploaded preset file**.
+* To give every new site the same Dashboard, choose **The default Dashboard and My courses page**.
 
 **Example**: the current settings of the staging site, exported as prod.php.
 
@@ -278,6 +425,7 @@ $string['export_source_upload'] = 'An uploaded preset file';
 $string['export_sourcesummary'] = '{$a->source} · environment {$a->environment}';
 $string['export_startedempty'] = 'Started empty. The deployed files for {$a} are ignored.';
 $string['export_startempty'] = 'Start empty';
+$string['export_step_blocks'] = 'Blocks';
 $string['export_step_preview'] = 'Preview';
 $string['export_step_settings'] = 'Settings';
 $string['export_step_source'] = 'Source';

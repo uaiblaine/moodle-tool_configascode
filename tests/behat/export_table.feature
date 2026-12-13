@@ -26,6 +26,20 @@ Feature: Choose the settings of an exported policy one by one or in batches
     And I should see "$CFG->enablecompletion = 1;"
     And I should see "Once per site, in local/defaults.php"
 
+  Scenario: Export the default Dashboard and My courses page block by block
+    Given I log in as "admin"
+    And I navigate to "Plugins > Admin tools > Configuration as Code > Export a policy" in site administration
+    And I set the field "The default Dashboard and My courses page" to "1"
+    And I set the field "Environment" to "qa"
+    And I press "Choose blocks"
+    And I should see "2. Blocks"
+    And I should see "Timeline"
+    And I should see "Leave out the page"
+    When I press "Preview the file"
+    Then I should see "qa.dashboard.php"
+    And I should see "$dashboard['__default']"
+    And I should see "Back to the blocks"
+
   Scenario: Changed or marked lists a setting and its flags together
     Given the following config values are set as admin:
       | backup_general_users_locked | 1 | backup |

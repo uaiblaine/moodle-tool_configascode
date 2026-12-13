@@ -1,0 +1,59 @@
+{{!
+    This file is part of Moodle - http://moodle.org/
+
+    Moodle is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Moodle is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+}}
+{{!
+    @template tool_configascode/applyinitial_confirm
+
+    The confirmation step before every user's own Dashboard is reset: the markup of core's $OUTPUT->confirm(), with a
+    Cancel that previews again and a POST that carries the session key, the plan's hash and the confirmation in its
+    body. The server refuses the POST when the plan changed since this step.
+
+    Example context (json):
+    {
+        "url": "https://example.com/admin/tool/configascode/applyinitial.php",
+        "mode": "reset",
+        "title": "Reset 1284 Dashboards?",
+        "body": "The default Dashboard is replaced, and then the Dashboard of each of the 1284 users who changed theirs is deleted.",
+        "continue": "Replace and reset 1284 Dashboards",
+        "hidden": [{"name": "sesskey", "value": "abc"}, {"name": "action", "value": "dashboard"}, {"name": "confirm", "value": "1"}]
+    }
+}}
+<div class="generalbox modal modal-dialog modal-in-page show" id="tool_configascode-confirm" role="alertdialog"
+    aria-labelledby="tool_configascode-confirm-title" aria-describedby="tool_configascode-confirm-body" aria-modal="true">
+    <div class="modal-content">
+        <div class="modal-header px-3">
+            <h4 class="h4" id="tool_configascode-confirm-title">{{title}}</h4>
+        </div>
+        <div class="modal-body" id="tool_configascode-confirm-body">
+            <p>{{body}}</p>
+            <p class="mb-0 fw-bold">{{#str}} dashboard_confirm_undo, tool_configascode {{/str}}</p>
+        </div>
+        <div class="modal-footer">
+            <div class="buttons d-flex gap-2">
+                <form method="get" action="{{url}}">
+                    <input type="hidden" name="mode" value="{{mode}}">
+                    <button type="submit" class="btn btn-secondary">{{#str}} cancel {{/str}}</button>
+                </form>
+                <form method="post" action="{{url}}">
+                    {{#hidden}}
+                    <input type="hidden" name="{{name}}" value="{{value}}">
+                    {{/hidden}}
+                    <button type="submit" class="btn btn-danger">{{continue}}</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>

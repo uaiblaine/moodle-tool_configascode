@@ -1,0 +1,183 @@
+{{!
+    This file is part of Moodle - http://moodle.org/
+
+    Moodle is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Moodle is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+}}
+{{!
+    @template tool_configascode/applyinitial_dashboard
+
+    The Dashboard section of the apply page: the default Dashboard and My courses page as the file of this node's
+    environment would leave them, with its own form and button, so writing the settings never writes a page. "Missing
+    settings only" shows a table; "Reset" shows each page now and after, region by region, and offers the reset of every
+    user's own Dashboard, which asks on a confirmation step before it runs.
+
+    Block titles are plain text as their administrators wrote them, printed with double braces.
+
+    Example context (json):
+    {
+        "url": "https://example.com/admin/tool/configascode/applyinitial.php",
+        "error": false,
+        "result": {"summary": "Default pages replaced: 1. Dashboards reset: 0.", "haslines": true,
+            "lines": [{"text": "Welcome shows [Image to upload: banner.png]: edit the block and upload each file where its marker is."}]},
+        "refusal": false,
+        "nofile": false,
+        "intro": "From prod.dashboard.php. Users who never changed their Dashboard see the new blocks at once.",
+        "missing": true,
+        "rows": [
+            {"name": "Default Dashboard", "page": "__default", "now": "Edited since install: 6 blocks", "infile": "5 blocks",
+                "badge": {"text": "Keep", "classes": "bg-secondary text-dark"},
+                "notes": [{"text": "The page was edited. Choose Reset to replace it."}]}
+        ],
+        "reset": true,
+        "cards": [
+            {"name": "Default Dashboard", "page": "__default", "badge": {"text": "Replace", "classes": "bg-warning text-dark"},
+                "writes": true, "note": false, "empty": false,
+                "now": [{"label": "Content", "side": false, "chips": [{"title": "Welcome", "classes": ""}]},
+                    {"label": "Right (side-pre)", "side": true, "chips": [{"title": "Security news", "classes": "tool_configascode-chip-removed"}]}],
+                "after": [{"label": "Content", "side": false, "chips": [{"title": "Welcome", "classes": ""}]},
+                    {"label": "Right (side-pre)", "side": true, "chips": [{"title": "Upcoming events", "classes": "tool_configascode-chip-moved"},
+                        {"title": "Compass: not installed on this site, skipped", "classes": "tool_configascode-chip-skipped"}]}]}
+        ],
+        "haslegend": true,
+        "markers": [{"text": "After the replace, Welcome shows [Image to upload: banner.png]: edit the block and upload each file where its marker is."}],
+        "canresetusers": true,
+        "usercopiestext": "1284 users changed their Dashboard.",
+        "canapply": true,
+        "applylabel": "Replace the default pages: 1",
+        "nothing": false,
+        "hidden": [{"name": "sesskey", "value": "abc"}, {"name": "action", "value": "dashboard"}]
+    }
+}}
+<section class="tool_configascode-dashboard mt-5" data-region="applydashboard">
+    <h3 class="h4">{{#str}} dashboard_heading, tool_configascode {{/str}}</h3>
+
+    {{#error}}
+        <div class="alert alert-danger" role="alert">{{error}}</div>
+    {{/error}}
+    {{#result}}
+        <div class="alert alert-success" role="status">
+            {{summary}}
+            {{#haslines}}
+            <ul class="mb-0">
+                {{#lines}}<li>{{text}}</li>{{/lines}}
+            </ul>
+            {{/haslines}}
+        </div>
+    {{/result}}
+    {{#refusal}}
+        <div class="alert alert-warning" role="alert">
+            <p>{{#str}} dashboard_refusalintro, tool_configascode {{/str}}</p>
+            <p class="mb-0">{{refusal}}</p>
+        </div>
+    {{/refusal}}
+    {{#nofile}}<div class="alert alert-info" role="status">{{nofile}}</div>{{/nofile}}
+    {{#intro}}<p>{{intro}}</p>{{/intro}}
+
+    {{#missing}}
+    <div class="table-responsive">
+        <table class="table table-sm table-striped">
+            <thead>
+                <tr>
+                    <th scope="col">{{#str}} dashboard_col_page, tool_configascode {{/str}}</th>
+                    <th scope="col">{{#str}} dashboard_col_now, tool_configascode {{/str}}</th>
+                    <th scope="col">{{#str}} dashboard_col_infile, tool_configascode {{/str}}</th>
+                    <th scope="col">{{#str}} dashboard_col_result, tool_configascode {{/str}}</th>
+                </tr>
+            </thead>
+            <tbody>
+                {{#rows}}
+                <tr>
+                    <th scope="row" class="fw-normal">
+                        <div>{{name}}</div>
+                        <div class="small text-muted">{{page}}</div>
+                    </th>
+                    <td class="small">{{now}}</td>
+                    <td class="small">{{infile}}</td>
+                    <td>
+                        <span class="badge {{badge.classes}}">{{badge.text}}</span>
+                        {{#notes}}<div class="small text-muted">{{text}}</div>{{/notes}}
+                    </td>
+                </tr>
+                {{/rows}}
+            </tbody>
+        </table>
+    </div>
+    {{/missing}}
+
+    {{#reset}}
+    {{#cards}}
+    <div class="card mb-3" data-page="{{page}}">
+        <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <div><h4 class="h6 d-inline mb-0">{{name}}</h4> <span class="small text-muted">{{page}}</span></div>
+            <span class="badge {{badge.classes}}">{{badge.text}}</span>
+        </div>
+        {{#note}}<p class="small m-3">{{note}}</p>{{/note}}
+        {{#writes}}
+        <div class="card-body d-flex flex-wrap gap-3">
+            <div class="tool_configascode-dashcompare">
+                <h5 class="h6 small fw-bold">{{#str}} dashboard_now, tool_configascode {{/str}}</h5>
+                <div class="tool_configascode-mini d-flex flex-wrap gap-2 border rounded p-2">
+                    {{#now}}
+                    <div class="tool_configascode-minicol{{#side}} tool_configascode-minicol-side{{/side}}">
+                        <div class="small text-muted mb-1">{{label}}</div>
+                        {{#chips}}<div class="tool_configascode-chip {{classes}}">{{title}}</div>{{/chips}}
+                    </div>
+                    {{/now}}
+                </div>
+            </div>
+            <div class="tool_configascode-dashcompare">
+                <h5 class="h6 small fw-bold">{{#str}} dashboard_after, tool_configascode {{/str}}</h5>
+                <div class="tool_configascode-mini d-flex flex-wrap gap-2 border rounded p-2">
+                    {{#empty}}<div class="small text-muted">{{#str}} dashboard_emptypage, tool_configascode {{/str}}</div>{{/empty}}
+                    {{#after}}
+                    <div class="tool_configascode-minicol{{#side}} tool_configascode-minicol-side{{/side}}">
+                        <div class="small text-muted mb-1">{{label}}</div>
+                        {{#chips}}<div class="tool_configascode-chip {{classes}}">{{title}}</div>{{/chips}}
+                    </div>
+                    {{/after}}
+                </div>
+            </div>
+        </div>
+        {{/writes}}
+    </div>
+    {{/cards}}
+    {{#haslegend}}
+    <div class="small text-muted d-flex flex-wrap gap-3 mb-3">
+        <span><span class="tool_configascode-dashswatch tool_configascode-dashswatch-removed"></span>{{#str}} dashboard_legend_removed, tool_configascode {{/str}}</span>
+        <span><span class="tool_configascode-dashswatch tool_configascode-dashswatch-moved"></span>{{#str}} dashboard_legend_moved, tool_configascode {{/str}}</span>
+        <span><span class="tool_configascode-dashswatch tool_configascode-dashswatch-added"></span>{{#str}} dashboard_legend_added, tool_configascode {{/str}}</span>
+        <span>{{#str}} dashboard_legend_rewrite, tool_configascode {{/str}}</span>
+    </div>
+    {{/haslegend}}
+    {{/reset}}
+
+    {{#markers}}<div class="alert alert-info" role="note">{{text}}</div>{{/markers}}
+
+    {{#nothing}}<p>{{#str}} dashboard_nothing, tool_configascode {{/str}}</p>{{/nothing}}
+    {{#canapply}}
+    <form method="post" action="{{url}}">
+        {{#hidden}}
+        <input type="hidden" name="{{name}}" value="{{value}}">
+        {{/hidden}}
+        {{#canresetusers}}
+        <div class="form-check mb-3">
+            <input class="form-check-input" type="checkbox" name="resetusers" value="1" id="tool_configascode-resetusers">
+            <label class="form-check-label" for="tool_configascode-resetusers">{{#str}} dashboard_resetusers, tool_configascode {{/str}}</label>
+            <div class="text-muted small">{{usercopiestext}}</div>
+        </div>
+        {{/canresetusers}}
+        <button type="submit" class="btn btn-primary">{{applylabel}}</button>
+    </form>
+    {{/canapply}}
+</section>

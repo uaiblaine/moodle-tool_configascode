@@ -50,10 +50,11 @@ function xmldb_tool_configascode_install() {
     }
 
     // The initial plugin lists are applied once, at the first cron after the site's install: plugin types installed
-    // after this tool do not exist yet. Only a site being installed: this plugin installed on a running site has no
-    // initial lists to apply.
+    // after this tool do not exist yet. The initial Dashboard too: its file is the accepted environment's, accepted only
+    // after the install. Only a site being installed: this plugin installed on a running site has neither to apply.
     if (during_initial_install()) {
         \core\task\manager::queue_adhoc_task(new \tool_configascode\task\apply_initial_plugins_task(), true);
+        \core\task\manager::queue_adhoc_task(new \tool_configascode\task\apply_initial_dashboard_task(), true);
     }
 
     return true;

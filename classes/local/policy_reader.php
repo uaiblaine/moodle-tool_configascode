@@ -236,10 +236,12 @@ class policy_reader {
      * A statement ends at ';' or at the '}' that closes its outermost brace; text outside PHP (inline HTML, an open or
      * close tag after the first) is a statement of its own, which no shape matches.
      *
+     * Shared with {@see dashboard_file}, which reads the Dashboard file with the same statements.
+     *
      * @param string $text PHP text.
      * @return array List of statements.
      */
-    private static function statements(string $text): array {
+    public static function statements(string $text): array {
         $statements = [];
         $current = [];
         $depth = 0;
@@ -721,10 +723,12 @@ class policy_reader {
     /**
      * The PHP value of a literal of one or two tokens.
      *
+     * Shared with {@see dashboard_file}, whose scalars are these literals.
+     *
      * @param array $tokens The tokens of the expression.
      * @return ?array The value in a one-element array (so a null literal is told from no literal), or null.
      */
-    private static function literal(array $tokens): ?array {
+    public static function literal(array $tokens): ?array {
         $sign = '';
         if (count($tokens) === 2 && $tokens[0][1] === '-') {
             $sign = '-';
@@ -758,10 +762,12 @@ class policy_reader {
     /**
      * The value of a string literal: single-quoted, or double-quoted without a backslash or a dollar sign.
      *
+     * Shared with {@see dashboard_file}.
+     *
      * @param array $token One token [id, text, line].
      * @return ?string
      */
-    private static function string_literal(array $token): ?string {
+    public static function string_literal(array $token): ?string {
         [$id, $text] = $token;
         if ($id !== T_CONSTANT_ENCAPSED_STRING || strlen($text) < 2) {
             return null;

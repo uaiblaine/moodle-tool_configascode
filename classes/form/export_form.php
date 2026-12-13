@@ -23,8 +23,8 @@ defined('MOODLE_INTERNAL') || die();
 require_once($CFG->libdir . '/formslib.php');
 
 /**
- * Export page form, step 1: which settings to convert (the site's own, a stored preset or an uploaded one) and the
- * environment the files are for. The table of settings follows.
+ * Export page form, step 1: which settings to convert (the site's own, a stored preset or an uploaded one), or the default
+ * Dashboard and My courses page, and the environment the files are for. The table of settings, or of blocks, follows.
  *
  * @package     tool_configascode
  * @copyright   2026 Anderson Blaine
@@ -39,6 +39,9 @@ class export_form extends \moodleform {
 
     /** Source: a preset XML file uploaded with the form. */
     public const SOURCE_UPLOAD = 'upload';
+
+    /** Source: the blocks of the default Dashboard and My courses page ({@see \tool_configascode\local\initial_dashboard}). */
+    public const SOURCE_DASHBOARD = 'dashboard';
 
     /** Largest preset file accepted, in bytes; core's own presets are a few hundred kilobytes. */
     public const MAX_BYTES = 4 * 1024 * 1024;
@@ -79,6 +82,17 @@ class export_form extends \moodleform {
             get_string('export_source_upload', 'tool_configascode'),
             self::SOURCE_UPLOAD
         );
+        // The label of a radio is printed as given: the description is plain text from the lang file, escaped here.
+        $sources[] = $mform->createElement(
+            'radio',
+            'source',
+            '',
+            s(get_string('export_source_dashboard', 'tool_configascode'))
+                . '<span class="d-block small text-muted">'
+                . s(get_string('export_source_dashboard_desc', 'tool_configascode'))
+                . '</span>',
+            self::SOURCE_DASHBOARD
+        );
         $mform->addGroup($sources, 'sourcegroup', get_string('export_source', 'tool_configascode'), [' '], false);
         $mform->setDefault('source', self::SOURCE_SITE);
         $mform->addHelpButton('sourcegroup', 'export_source', 'tool_configascode');
@@ -100,7 +114,11 @@ class export_form extends \moodleform {
         $mform->addRule('environment', null, 'required', null, 'client');
         $mform->addHelpButton('environment', 'export_environment', 'tool_configascode');
 
+        // One button per kind of source, the other hidden; either submits the same form.
         $mform->addElement('submit', 'choose', get_string('export_choose', 'tool_configascode'));
+        $mform->hideIf('choose', 'source', 'eq', self::SOURCE_DASHBOARD);
+        $mform->addElement('submit', 'chooseblocks', get_string('export_chooseblocks', 'tool_configascode'));
+        $mform->hideIf('chooseblocks', 'source', 'neq', self::SOURCE_DASHBOARD);
         $mform->closeHeaderBefore('choose');
     }
 
@@ -130,7 +148,7 @@ class export_form extends \moodleform {
                 // The file picker lifts its own limit for holders of moodle/course:ignorefilesizelimits.
                 $errors['presetfile'] = get_string('export_toolarge', 'tool_configascode', display_size(self::MAX_BYTES));
             }
-        } else if ($source !== self::SOURCE_SITE) {
+        } else if ($source !== self::SOURCE_SITE && $source !== self::SOURCE_DASHBOARD) {
             $errors['sourcegroup'] = get_string('required');
         }
 

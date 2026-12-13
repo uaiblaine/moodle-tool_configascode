@@ -3,6 +3,30 @@
 All notable changes to this fork are documented in this file. Upstream's changes are in
 [martinholden/moodle-tool_configascode](https://github.com/martinholden/moodle-tool_configascode).
 
+## [2026121300] - 2026-12-13 (fork 1.0.1+uai.12)
+
+### Added
+
+- Initial Dashboard. `policy/<environment>.dashboard.php` holds the blocks of the default Dashboard (`__default`)
+  and of the default My courses page (`__courses`), by region and in order, each with its visibility and settings.
+  The plugin reads it as text; a file with anything else in it writes no page. `cli/applyinitial.php --dashboard`
+  applies it (`--mode=missing` writes a page only while it still holds core's own blocks, `--mode=reset` replaces
+  every page that differs, `--reset-users` then resets every user's own Dashboard), under the rules of the other
+  initial runs. Blocks this site cannot add are skipped and listed.
+- The adhoc task "Apply the initial Dashboard", queued when the site is installed, applies the file once in missing
+  mode at the first cron after the environment is accepted.
+- Export of a Dashboard file. The export page has a fourth source, "The default Dashboard and My courses page": a
+  Blocks step draws each page by region, each block in the export or left out, each page in the file or left out,
+  the blocks that cannot be exported with their reason, a warning before an export that holds a Text block or
+  leaves a block behind, and a comparison with the deployed file; the preview shows `<environment>.dashboard.php`
+  to copy or download. Each block is classified as exportable, exportable with upload markers in place of a Text
+  block's files, or not exportable. A block whose settings hold a secret (a setting named like one, or a value that
+  is one), name records of this site, or hold a key the file cannot carry is never exported.
+- The "Apply initial settings" page has a second section, "Default Dashboard and My courses page", with its own
+  preview (a table of the pages in missing mode, each page drawn now and after in reset mode) and its own button.
+  Resetting every user's own Dashboard asks again on a confirmation step with their number; the run is refused when
+  the pages or that number changed since the preview.
+
 ## [2026121105] - 2026-12-12 (fork 1.0.1+uai.11)
 
 ### Changed

@@ -1,0 +1,161 @@
+{{!
+    This file is part of Moodle - http://moodle.org/
+
+    Moodle is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Moodle is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+}}
+{{!
+    @template tool_configascode/export_dashboard
+
+    Step 2 of the export page for the Dashboard source: each default page drawn as its regions, each block in the export
+    or left out with a radio pair, each page in the file or left out; before the pages, what will not travel whole. The
+    radios post as pages[] and blocks[]; the form works without JavaScript.
+
+    Block titles are plain text as their administrators wrote them, printed with double braces.
+
+    Example context (json):
+    {
+        "steps": [
+            {"number": 1, "label": "Source", "current": false},
+            {"number": 2, "label": "Blocks", "current": true},
+            {"number": 3, "label": "Preview", "current": false}
+        ],
+        "sourcesummary": "The default Dashboard and My courses page · environment prod",
+        "changeurl": "https://example.org/admin/tool/configascode/export.php",
+        "deployedtext": "Compared with the deployed prod.dashboard.php (6 blocks): 1 added, 1 removed, 1 in another place.",
+        "unreadtext": null,
+        "nofiletext": null,
+        "haswarning": true,
+        "warningheading": "Before you export: 2 blocks do not travel whole.",
+        "cannot": [{"title": "Security news", "page": "Default Dashboard", "text": "cannot be exported. Its settings name records of this site."}],
+        "hastext": true,
+        "texttext": "Text blocks are exported without their uploaded images and files.",
+        "textblocks": [{"text": "Markers in Welcome: 1."}],
+        "pages": [
+            {
+                "page": "__default",
+                "name": "Default Dashboard",
+                "description": "default page, every user's starting point",
+                "summary": "2 blocks · 1 in the export · 1 cannot be exported",
+                "pagechoice": {"name": "pages[__default]", "label": "Default Dashboard: in the file or left out", "in": true,
+                    "yes": "In the file", "no": "Leave out the page",
+                    "idyes": "tool_configascode-dashboard-page-__default-in", "idno": "tool_configascode-dashboard-page-__default-out"},
+                "regions": [
+                    {"label": "Content", "side": false, "blocks": [
+                        {"id": 12, "title": "Welcome", "type": "Text (block_html)", "classes": "", "exportable": true,
+                            "reason": false,
+                            "choice": {"name": "blocks[12]", "label": "Welcome: in the export or left out", "in": true,
+                                "yes": "In the export", "no": "Leave out",
+                                "idyes": "tool_configascode-dashboard-block-12-in", "idno": "tool_configascode-dashboard-block-12-out"},
+                            "props": [{"text": "Visible"}, {"text": "Settings: title, text, format"}],
+                            "markers": [{"text": "banner.png is uploaded to this block and cannot travel."}]}
+                    ]},
+                    {"label": "Right (side-pre)", "side": true, "blocks": [
+                        {"id": 13, "title": "Security news", "type": "block_rss_client",
+                            "classes": "tool_configascode-dashblock-out tool_configascode-dashblock-added", "exportable": false,
+                            "reason": "Its settings name records of this site.", "choice": false,
+                            "props": [{"text": "Visible"}, {"text": "Not in the deployed file"}], "markers": []}
+                    ]}
+                ],
+                "empty": false,
+                "haslegend": true,
+                "hasremoved": true,
+                "removedtext": "Removed since the file: Calendar (block_calendar_month), listed in the preview."
+            }
+        ],
+        "hidden": [{"name": "sesskey", "value": "abc"}, {"name": "step", "value": "preview"}],
+        "actionurl": "https://example.org/admin/tool/configascode/export.php"
+    }
+}}
+<div class="tool_configascode-export tool_configascode-dashboard" data-region="exportdashboard">
+    {{> tool_configascode/export_steps }}
+    <p class="text-muted">{{sourcesummary}} · <a href="{{changeurl}}">{{#str}} export_change, tool_configascode {{/str}}</a></p>
+
+    {{#deployedtext}}<div class="alert alert-info">{{deployedtext}}</div>{{/deployedtext}}
+    {{#unreadtext}}<div class="alert alert-warning" role="alert">{{unreadtext}}</div>{{/unreadtext}}
+    {{#nofiletext}}<div class="alert alert-info">{{nofiletext}}</div>{{/nofiletext}}
+
+    {{#haswarning}}
+    <div class="alert alert-warning" role="alert" data-region="beforeexport">
+        <p class="fw-bold mb-1">{{warningheading}}</p>
+        <ul class="mb-0">
+            {{#cannot}}
+            <li><strong>{{title}}</strong> ({{page}}) {{text}}</li>
+            {{/cannot}}
+            {{#hastext}}
+            <li>
+                {{texttext}}
+                {{#textblocks}} {{text}}{{/textblocks}}
+            </li>
+            {{/hastext}}
+        </ul>
+    </div>
+    {{/haswarning}}
+
+    <form method="post" action="{{actionurl}}">
+        {{#hidden}}
+        <input type="hidden" name="{{name}}" value="{{value}}">
+        {{/hidden}}
+        {{#pages}}
+        <section class="card mb-4 tool_configascode-dashpage" data-page="{{page}}">
+            <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <div>
+                    <h3 class="h6 d-inline mb-0">{{name}}</h3>
+                    <span class="small text-muted ms-1">{{description}}</span>
+                </div>
+                <div class="d-flex align-items-center flex-wrap gap-2">
+                    <span class="small">{{summary}}</span>
+                    {{#pagechoice}}{{> tool_configascode/export_dashboard_choice }}{{/pagechoice}}
+                </div>
+            </div>
+            <div class="card-body">
+                {{#empty}}<p class="text-muted mb-0">{{#str}} dashboard_emptypage, tool_configascode {{/str}}</p>{{/empty}}
+                <div class="d-flex flex-wrap gap-3">
+                    {{#regions}}
+                    <div class="tool_configascode-dashregion{{#side}} tool_configascode-dashregion-side{{/side}}">
+                        <h4 class="h6 small text-muted mb-2">{{label}}</h4>
+                        {{#blocks}}
+                        <div class="tool_configascode-dashblock {{classes}}" data-blockid="{{id}}">
+                            <div class="d-flex justify-content-between align-items-start gap-2">
+                                <div>
+                                    <div class="fw-bold tool_configascode-dashblockname">{{title}}</div>
+                                    <div class="small text-muted">{{type}}</div>
+                                </div>
+                                {{#choice}}{{> tool_configascode/export_dashboard_choice }}{{/choice}}
+                                {{^exportable}}<span class="badge bg-secondary text-dark">{{#str}} export_dashboard_cannotbadge, tool_configascode {{/str}}</span>{{/exportable}}
+                            </div>
+                            <div class="small mt-1 tool_configascode-dashprops">{{#props}}<span>{{text}}</span>{{/props}}</div>
+                            {{#reason}}<div class="alert alert-warning small py-1 px-2 mt-2 mb-0">{{reason}}</div>{{/reason}}
+                            {{#markers}}<div class="alert alert-warning small py-1 px-2 mt-2 mb-0">{{text}}</div>{{/markers}}
+                        </div>
+                        {{/blocks}}
+                    </div>
+                    {{/regions}}
+                </div>
+            </div>
+            {{#haslegend}}
+            <div class="card-footer small text-muted d-flex flex-wrap gap-3">
+                <span><span class="tool_configascode-dashswatch tool_configascode-dashswatch-added"></span>{{#str}} export_dashboard_added, tool_configascode {{/str}}</span>
+                <span><span class="tool_configascode-dashswatch tool_configascode-dashswatch-moved"></span>{{#str}} export_dashboard_moved, tool_configascode {{/str}}</span>
+                <span><span class="tool_configascode-dashswatch tool_configascode-dashswatch-hidden"></span>{{#str}} export_dashboard_hidden, tool_configascode {{/str}}</span>
+                {{#hasremoved}}<span>{{removedtext}}</span>{{/hasremoved}}
+            </div>
+            {{/haslegend}}
+        </section>
+        {{/pages}}
+        <div class="d-flex flex-wrap gap-2">
+            <a class="btn btn-secondary" href="{{changeurl}}">{{#str}} export_dashboard_back, tool_configascode {{/str}}</a>
+            <button type="submit" class="btn btn-primary">{{#str}} export_dashboard_preview, tool_configascode {{/str}}</button>
+        </div>
+    </form>
+</div>

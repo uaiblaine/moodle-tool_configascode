@@ -1,4 +1,4 @@
-/* Export page (tool_configascode/export_table and export_files). */
+/* Export page (tool_configascode/export_table, export_files and the Dashboard templates). */
 
 .tool_configascode-steps {
     gap: 0.25rem;
@@ -239,4 +239,119 @@
     .tool_configascode-table thead th {
         position: static;
     }
+}
+
+/* The Dashboard source of the export page and the Dashboard section of the apply page. */
+
+.tool_configascode-dashboard .tool_configascode-dashregion {
+    flex: 2 1 45%;
+    min-width: 16rem;
+}
+
+.tool_configascode-dashboard .tool_configascode-dashregion.tool_configascode-dashregion-side {
+    flex: 1 1 30%;
+    min-width: 12rem;
+}
+
+.tool_configascode-dashboard .tool_configascode-dashblock {
+    margin-bottom: 0.5rem;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid var(--bs-border-color, #dee2e6);
+    border-radius: 0.5rem;
+    background-color: var(--bs-body-bg, #fff);
+}
+
+.tool_configascode-dashboard .tool_configascode-dashblock.tool_configascode-dashblock-added {
+    border-left: 4px solid var(--bs-success, var(--success, #357a32));
+}
+
+.tool_configascode-dashboard .tool_configascode-dashblock.tool_configascode-dashblock-moved {
+    border-left: 4px solid var(--bs-info, var(--info, #008196));
+}
+
+.tool_configascode-dashboard .tool_configascode-dashblock.tool_configascode-dashblock-hidden {
+    border-left: 4px solid var(--bs-secondary-color, #6a737b);
+}
+
+.tool_configascode-dashboard .tool_configascode-dashblock.tool_configascode-dashblock-out {
+    border-style: dashed;
+    background-color: var(--bs-tertiary-bg, #f8f9fa);
+    color: var(--bs-secondary-color, #6a737b);
+}
+
+.tool_configascode-dashboard .tool_configascode-dashblock-out .tool_configascode-dashblockname {
+    text-decoration: line-through;
+}
+
+.tool_configascode-dashboard .tool_configascode-dashprops span + span::before {
+    content: " · ";
+    color: var(--bs-secondary-color, #6a737b);
+}
+
+.tool_configascode-dashboard .tool_configascode-dashswatch {
+    display: inline-block;
+    width: 0.75rem;
+    height: 0.75rem;
+    margin-right: 0.3rem;
+    border-radius: 0.2rem;
+    vertical-align: -1px;
+}
+
+.tool_configascode-dashboard .tool_configascode-dashswatch.tool_configascode-dashswatch-added {
+    background-color: var(--bs-success, var(--success, #357a32));
+}
+
+.tool_configascode-dashboard .tool_configascode-dashswatch.tool_configascode-dashswatch-moved {
+    background-color: var(--bs-info, var(--info, #008196));
+}
+
+.tool_configascode-dashboard .tool_configascode-dashswatch.tool_configascode-dashswatch-hidden {
+    background-color: var(--bs-secondary-color, #6a737b);
+}
+
+.tool_configascode-dashboard .tool_configascode-dashswatch.tool_configascode-dashswatch-removed {
+    background-color: var(--bs-danger, var(--danger, #ca3120));
+}
+
+.tool_configascode-dashboard .tool_configascode-dashcompare {
+    flex: 1 1 45%;
+    min-width: 18rem;
+}
+
+.tool_configascode-dashboard .tool_configascode-minicol {
+    flex: 2 1 45%;
+    min-width: 9rem;
+}
+
+.tool_configascode-dashboard .tool_configascode-minicol.tool_configascode-minicol-side {
+    flex: 1 1 30%;
+    min-width: 7rem;
+}
+
+.tool_configascode-dashboard .tool_configascode-chip {
+    margin-bottom: 0.25rem;
+    padding: 0.125rem 0.4rem;
+    border: 1px solid var(--bs-border-color, #dee2e6);
+    border-radius: 0.375rem;
+    background-color: var(--bs-body-bg, #fff);
+    font-size: 0.8125rem;
+}
+
+.tool_configascode-dashboard .tool_configascode-chip.tool_configascode-chip-added {
+    border-left: 4px solid var(--bs-success, var(--success, #357a32));
+}
+
+.tool_configascode-dashboard .tool_configascode-chip.tool_configascode-chip-moved {
+    border-left: 4px solid var(--bs-info, var(--info, #008196));
+}
+
+.tool_configascode-dashboard .tool_configascode-chip.tool_configascode-chip-removed {
+    border-left: 4px solid var(--bs-danger, var(--danger, #ca3120));
+    color: var(--bs-secondary-color, #6a737b);
+    text-decoration: line-through;
+}
+
+.tool_configascode-dashboard .tool_configascode-chip.tool_configascode-chip-skipped {
+    border-style: dashed;
+    color: var(--bs-secondary-color, #6a737b);
 }

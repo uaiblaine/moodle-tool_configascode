@@ -22,7 +22,8 @@ use tool_configascode\form\export_form;
 use tool_configascode\helper;
 
 /**
- * The template contexts of the export page: the table (step 2), the preview of both files (step 3) and the page's errors.
+ * The template contexts of the export page: the table (step 2), the preview of both files (step 3), the Dashboard
+ * source's blocks and file, and the page's errors.
  *
  * Every value a context carries is plain text for Mustache's double braces, or for textContent in the browser; the only
  * markup is the table's data block, JSON encoded with every HTML-significant character escaped
@@ -42,16 +43,21 @@ final class export_page {
     public const DEFAULTS_SNIPPET = "if (file_exists(\$CFG->dirroot . '/admin/tool/configascode/applydefaults.php')) {\n"
         . "    require(\$CFG->dirroot . '/admin/tool/configascode/applydefaults.php');\n}";
 
+    /** The prefix of the ids of the Dashboard source's radios. */
+    private const DASHBOARD_ID = 'tool_configascode-dashboard-';
+
     /**
      * The three steps of the page, for its step line.
      *
      * @param int $current The step shown: 1, 2 or 3.
+     * @param bool $dashboard Whether the source is the Dashboard, whose second step is the blocks.
      * @return array List of 'number', 'label' and 'current'.
      */
-    public static function steps(int $current): array {
+    public static function steps(int $current, bool $dashboard = false): array {
         $labels = [
             1 => get_string('export_step_source', 'tool_configascode'),
-            2 => get_string('export_step_settings', 'tool_configascode'),
+            2 => $dashboard ? get_string('export_step_blocks', 'tool_configascode')
+                : get_string('export_step_settings', 'tool_configascode'),
             3 => get_string('export_step_preview', 'tool_configascode'),
         ];
         $steps = [];
@@ -257,6 +263,380 @@ final class export_page {
     }
 
     /**
+     * The context of the Dashboard source's blocks, step 2: each default page drawn by region, each block in the export
+     * or left out, and before the pages what will not travel whole.
+     *
+     * Block titles are plain text as their administrators wrote them: the template prints them with double braces.
+     *
+     * @param export_request $request The request.
+     * @param array $export The pages, {@see initial_dashboard::export()}.
+     * @param array $choices 'pages' and 'blocks', each value a bool: the choices the radios start from.
+     * @return array
+     */
+    public static function dashboard_context(export_request $request, array $export, array $choices): array {
+        $file = $export['file'];
+        $counts = ['added' => 0, 'moved' => 0, 'removed' => 0];
+        $cannot = [];
+        $textblocks = [];
+        $pages = [];
+        foreach ($export['pages'] as $page => $exported) {
+            $pagename = dashboard_text::page_name($page);
+            $pagein = !empty($choices['pages'][$page]);
+            $regions = [];
+            $total = 0;
+            $in = 0;
+            $out = 0;
+            foreach (self::shown_blocks($exported) as $block) {
+                $exportable = self::is_exportable($block);
+                $blockin = $exportable && !empty($choices['blocks'][$block['id']]);
+                $total++;
+                $in += $blockin ? 1 : 0;
+                if (!$exportable) {
+                    $out++;
+                    $cannot[] = ['title' => $block['title'], 'page' => $pagename, 'text' => get_string(
+                        'export_dashboard_cannot',
+                        'tool_configascode',
+                        dashboard_text::export_reason_label((string)$block['reason'])
+                    )];
+                } else if ($blockin && $pagein && $block['block'] === 'html') {
+                    $textblocks[] = $block;
+                }
+                if (in_array($block['compare'], [initial_dashboard::COMPARE_ADDED, initial_dashboard::COMPARE_MOVED], true)) {
+                    $counts[$block['compare']]++;
+                }
+                $regions[$block['region']][] = self::block_context($block, $exportable, $blockin);
+            }
+            $counts['removed'] += count($exported['removed']);
+            $pages[] = [
+                'page' => $page,
+                'name' => $pagename,
+                'description' => ($page === dashboard_file::PAGE_DEFAULT)
+                    ? get_string('export_dashboard_defaultdesc', 'tool_configascode')
+                    : get_string('export_dashboard_coursesdesc', 'tool_configascode'),
+                'summary' => get_string('export_dashboard_pagesummary', 'tool_configascode', [
+                    'total' => $total,
+                    'in' => $in,
+                    'cannot' => $out,
+                ]),
+                'pagechoice' => self::choice_context('pages[' . $page . ']', 'page-' . $page, $pagein, get_string(
+                    'export_dashboard_pagechoice',
+                    'tool_configascode',
+                    $pagename
+                ), get_string('export_dashboard_pagein', 'tool_configascode'), get_string(
+                    'export_dashboard_pageout',
+                    'tool_configascode'
+                )),
+                'regions' => self::regions_context($regions),
+                'empty' => $total === 0,
+                'haslegend' => $exported['infile'],
+                'hasremoved' => $exported['removed'] !== [],
+                'removedtext' => get_string('export_dashboard_removedsince', 'tool_configascode', implode(', ', array_map(
+                    fn(array $removed): string => get_string('export_dashboard_blockname', 'tool_configascode', [
+                        'title' => $removed['title'],
+                        'block' => $removed['block'],
+                    ]),
+                    $exported['removed']
+                ))),
+            ];
+        }
+
+        $markers = array_merge(...array_map(fn(array $block): array => $block['markers'], $textblocks));
+        $withmarkers = array_filter($textblocks, fn(array $block): bool => $block['markers'] !== []);
+        $nottravelling = count($cannot) + count($withmarkers);
+        // Owner decisions 5 and 6: say before the export what cannot travel, and always the Text block's limit.
+        $haswarning = $cannot !== [] || $textblocks !== [];
+        return [
+            'steps' => self::steps(2, true),
+            'sourcesummary' => get_string('export_sourcesummary', 'tool_configascode', [
+                'source' => get_string('export_source_dashboard', 'tool_configascode'),
+                'environment' => $export['environment'],
+            ]),
+            'changeurl' => (new moodle_url('/admin/tool/configascode/export.php'))->out(false),
+            'deployedtext' => ($file['pages'] === null) ? null : get_string('export_dashboard_compared', 'tool_configascode', [
+                'file' => $file['file'],
+                'count' => array_sum(array_map(
+                    fn(array $regions): int => array_sum(array_map('count', $regions)),
+                    $file['pages']
+                )),
+            ] + $counts),
+            'unreadtext' => ($file['error'] === null) ? null : get_string('export_dashboard_unread', 'tool_configascode', [
+                'file' => $file['file'],
+                'line' => $file['error']['line'],
+                'reason' => initial_dashboard::unread_reason($file['error']),
+            ]),
+            'nofiletext' => $file['exists'] ? null : get_string('export_dashboard_nofile', 'tool_configascode', $file['file']),
+            'haswarning' => $haswarning,
+            'warningheading' => ($nottravelling > 0)
+                ? get_string('export_dashboard_warning', 'tool_configascode', $nottravelling)
+                : get_string('export_dashboard_warningnone', 'tool_configascode'),
+            'cannot' => $cannot,
+            'hastext' => $textblocks !== [],
+            'texttext' => get_string(
+                'export_dashboard_textlimit',
+                'tool_configascode',
+                $markers[0]['text'] ?? get_string('dashboard_markerimage', 'tool_configascode', 'banner.png')
+            ),
+            'textblocks' => array_values(array_map(fn(array $block): array => ['text' => get_string(
+                'export_dashboard_textmarkers',
+                'tool_configascode',
+                ['title' => $block['title'], 'count' => count($block['markers'])]
+            )], $withmarkers)),
+            'pages' => $pages,
+            'hidden' => self::with_step($request->hidden_fields(), export_request::STEP_PREVIEW),
+            'actionurl' => (new moodle_url('/admin/tool/configascode/export.php'))->out(false),
+        ];
+    }
+
+    /**
+     * The context of the Dashboard file's preview, step 3: what does not travel whole, what was left out, the file with
+     * what it adds, moves and removes against the deployed one, its copy and download.
+     *
+     * @param export_request $request The request.
+     * @param array $export The pages, {@see initial_dashboard::export()}.
+     * @param array $choices 'pages' and 'blocks', each a bool: the choices the file was rendered from.
+     * @param string $text The file, {@see initial_dashboard::render()}.
+     * @return array
+     */
+    public static function dashboard_file_context(export_request $request, array $export, array $choices, string $text): array {
+        $travel = [];
+        $leftout = [];
+        $chosen = [];
+        foreach ($export['pages'] as $page => $exported) {
+            $pagename = dashboard_text::page_name($page);
+            if (empty($choices['pages'][$page])) {
+                $leftout[] = ['text' => get_string('export_dashboard_pageleftout', 'tool_configascode', $pagename)];
+                continue;
+            }
+            $chosen[$page] = [];
+            foreach (self::shown_blocks($exported) as $block) {
+                $a = ['page' => $pagename, 'title' => $block['title']];
+                if (!self::is_exportable($block)) {
+                    $a['reason'] = dashboard_text::export_reason_label((string)$block['reason']);
+                    $travel[] = ['text' => get_string('export_dashboard_notexported', 'tool_configascode', $a)];
+                } else if (empty($choices['blocks'][$block['id']])) {
+                    $leftout[] = ['text' => get_string('export_dashboard_blockleftout', 'tool_configascode', $a)];
+                } else {
+                    $chosen[$page][$block['region']][] = $block;
+                    if ($block['markers'] !== []) {
+                        $a['count'] = count($block['markers']);
+                        $travel[] = ['text' => get_string('export_dashboard_markersreplaced', 'tool_configascode', $a)];
+                    }
+                }
+            }
+        }
+
+        $names = ['file' => dashboard_file::filename($export['environment'])];
+        $download = array_merge(
+            self::with_step($request->hidden_fields(), export_request::STEP_DOWNLOAD),
+            self::dashboard_choice_fields($choices)
+        );
+        return [
+            'steps' => self::steps(3, true),
+            'deploytext' => get_string('export_dashboard_deploy', 'tool_configascode'),
+            'hastravel' => $travel !== [],
+            'travelsummary' => get_string('export_dashboard_travelsummary', 'tool_configascode', count($travel)),
+            'travel' => $travel,
+            'hasleftout' => $leftout !== [],
+            'leftoutsummary' => get_string('export_dashboard_leftoutsummary', 'tool_configascode', count($leftout)),
+            'leftout' => $leftout,
+            'filename' => $names['file'],
+            'content' => $text,
+            'preid' => 'tool_configascode-file-dashboard',
+            'comparison' => ($export['file']['pages'] === null) ? null
+                : self::dashboard_comparison($export['file']['pages'], $chosen),
+            'download' => $download,
+            'back' => array_merge(
+                self::with_step($request->hidden_fields(), export_request::STEP_TABLE),
+                self::dashboard_choice_fields($choices)
+            ),
+            'actionurl' => (new moodle_url('/admin/tool/configascode/export.php'))->out(false),
+        ];
+    }
+
+    /**
+     * The hidden fields that post the Dashboard source's choices again.
+     *
+     * @param array $choices 'pages' and 'blocks', each a bool.
+     * @return array List of 'name' and 'value'.
+     */
+    public static function dashboard_choice_fields(array $choices): array {
+        $fields = [];
+        foreach (['pages', 'blocks'] as $field) {
+            foreach ($choices[$field] ?? [] as $key => $in) {
+                $fields[] = ['name' => $field . '[' . $key . ']', 'value' => $in ? '1' : '0'];
+            }
+        }
+        return $fields;
+    }
+
+    /**
+     * The blocks of a page the export shows: all but those the theme requires.
+     *
+     * @param array $exported A page of {@see initial_dashboard::export()}.
+     * @return array
+     */
+    private static function shown_blocks(array $exported): array {
+        return array_values(array_filter(
+            $exported['blocks'],
+            fn(array $block): bool => $block['class'] !== initial_dashboard::CLASS_THEME
+        ));
+    }
+
+    /**
+     * Whether a block of the export can be in the file.
+     *
+     * @param array $block A block of {@see initial_dashboard::export()}.
+     * @return bool
+     */
+    private static function is_exportable(array $block): bool {
+        return in_array($block['class'], [initial_dashboard::CLASS_EXPORTABLE, initial_dashboard::CLASS_MARKERS], true);
+    }
+
+    /**
+     * One block of the blocks step.
+     *
+     * @param array $block A block of {@see initial_dashboard::export()}.
+     * @param bool $exportable Whether it can be in the file.
+     * @param bool $in Whether it starts in the export.
+     * @return array
+     */
+    private static function block_context(array $block, bool $exportable, bool $in): array {
+        $name = $block['block'];
+        $pluginname = get_string_manager()->string_exists('pluginname', 'block_' . $name)
+            ? get_string('pluginname', 'block_' . $name) : null;
+        $props = [['text' => $block['visible'] ? get_string('export_dashboard_visible', 'tool_configascode')
+            : get_string('export_dashboard_hidden', 'tool_configascode')]];
+        if ($exportable) {
+            $props[] = ['text' => ($block['config'] === [])
+                ? get_string('export_dashboard_nosettings', 'tool_configascode')
+                : get_string('export_dashboard_settings', 'tool_configascode', implode(', ', array_keys($block['config'])))];
+        }
+        if ($block['markers'] !== []) {
+            $props[] = ['text' => get_string('export_dashboard_markercount', 'tool_configascode', count($block['markers']))];
+        }
+        if ($block['compare'] === initial_dashboard::COMPARE_ADDED) {
+            $props[] = ['text' => get_string('export_dashboard_added', 'tool_configascode')];
+        } else if ($block['compare'] === initial_dashboard::COMPARE_MOVED) {
+            $props[] = ['text' => get_string('export_dashboard_moved', 'tool_configascode')];
+        }
+
+        $variants = [];
+        if (!$exportable) {
+            $variants[] = 'out';
+        }
+        if (in_array($block['compare'], [initial_dashboard::COMPARE_ADDED, initial_dashboard::COMPARE_MOVED], true)) {
+            $variants[] = $block['compare'];
+        } else if (!$block['visible']) {
+            $variants[] = 'hidden';
+        }
+        return [
+            'id' => $block['id'],
+            'title' => $block['title'],
+            'type' => ($pluginname !== null && $pluginname !== $block['title'])
+                ? get_string('export_dashboard_blockname', 'tool_configascode', ['title' => $pluginname, 'block' => $name])
+                : 'block_' . $name,
+            'classes' => implode(' ', array_map(
+                fn(string $variant): string => 'tool_configascode-dashblock-' . $variant,
+                $variants
+            )),
+            'exportable' => $exportable,
+            'reason' => $exportable ? false : dashboard_text::export_reason_label((string)$block['reason']),
+            'choice' => $exportable ? self::choice_context(
+                'blocks[' . $block['id'] . ']',
+                'block-' . $block['id'],
+                $in,
+                get_string('export_dashboard_blockchoice', 'tool_configascode', $block['title']),
+                get_string('export_dashboard_blockin', 'tool_configascode'),
+                get_string('export_dashboard_blockout', 'tool_configascode')
+            ) : false,
+            'props' => $props,
+            'markers' => array_map(fn(array $marker): array => ['text' => get_string(
+                'export_dashboard_markerwarning',
+                'tool_configascode',
+                ['name' => $marker['name'], 'marker' => $marker['text']]
+            )], $block['markers']),
+        ];
+    }
+
+    /**
+     * A yes or no radio pair.
+     *
+     * @param string $name The field's name.
+     * @param string $id The suffix of the two radios' ids.
+     * @param bool $in Whether the yes is checked.
+     * @param string $label The group's accessible name.
+     * @param string $yes The yes label.
+     * @param string $no The no label.
+     * @return array
+     */
+    private static function choice_context(string $name, string $id, bool $in, string $label, string $yes, string $no): array {
+        return ['name' => $name, 'label' => $label, 'in' => $in, 'yes' => $yes, 'no' => $no,
+            'idyes' => self::DASHBOARD_ID . $id . '-in', 'idno' => self::DASHBOARD_ID . $id . '-out'];
+    }
+
+    /**
+     * The regions of a page, in their order, the content region first.
+     *
+     * @param array $regions By region, the blocks.
+     * @return array List of 'label', 'side' and 'blocks'.
+     */
+    private static function regions_context(array $regions): array {
+        uksort($regions, fn(string $a, string $b): int => [$a !== 'content', $a] <=> [$b !== 'content', $b]);
+        $list = [];
+        foreach ($regions as $region => $blocks) {
+            $list[] = ['label' => dashboard_text::region_label((string)$region), 'side' => $region !== 'content',
+                'blocks' => $blocks];
+        }
+        return $list;
+    }
+
+    /**
+     * What the new file adds, moves and removes against the deployed one, over the pages it holds.
+     *
+     * @param array $deployed The deployed file's pages, as {@see initial_dashboard::export()} gives them in 'file'.
+     * @param array $chosen By page the file holds, by region, the blocks in it.
+     * @return array 'added', 'moved' and 'removed', each with 'text', and 'details' (list of 'text').
+     */
+    private static function dashboard_comparison(array $deployed, array $chosen): array {
+        $counts = ['added' => 0, 'moved' => 0, 'removed' => 0];
+        $details = [];
+        foreach ($chosen as $page => $regions) {
+            $before = array_map(fn(array $entries): array => array_column($entries, 'block'), $deployed[$page] ?? []);
+            $after = array_map(fn(array $blocks): array => array_column($blocks, 'block'), $regions);
+            [$statuses, $gone] = initial_dashboard::compare($before, $after);
+            $labels = [];
+            foreach ($statuses as $region => $list) {
+                foreach ($list as $index => $status) {
+                    if ($status === initial_dashboard::COMPARE_SAME) {
+                        continue;
+                    }
+                    $title = $regions[$region][$index]['title'];
+                    $counts[$status]++;
+                    $labels[] = ($status === initial_dashboard::COMPARE_ADDED)
+                        ? get_string('dashboard_blockadded', 'tool_configascode', $title)
+                        : get_string('dashboard_blockmoved', 'tool_configascode', $title);
+                }
+            }
+            foreach ($gone as [$region, $index]) {
+                $counts['removed']++;
+                $labels[] = get_string('dashboard_blockremoved', 'tool_configascode', $deployed[$page][$region][$index]['title']);
+            }
+            if ($labels) {
+                $details[] = ['text' => get_string('export_dashboard_compareline', 'tool_configascode', [
+                    'page' => dashboard_text::page_name($page),
+                    'blocks' => implode(', ', $labels),
+                ])];
+            }
+        }
+        return [
+            'added' => ['text' => get_string('export_dashboard_compare_added', 'tool_configascode', $counts['added'])],
+            'moved' => ['text' => get_string('export_dashboard_compare_moved', 'tool_configascode', $counts['moved'])],
+            'removed' => ['text' => get_string('export_dashboard_compare_removed', 'tool_configascode', $counts['removed'])],
+            'details' => $details,
+        ];
+    }
+
+    /**
      * The message the page shows for a refusal: the plugin's own reason, or a general one that names no server path.
      *
      * @param moodle_exception $exception The refusal.
@@ -275,6 +655,8 @@ final class export_page {
             'export_toolarge' => get_string('export_toolarge', 'tool_configascode', display_size(export_form::MAX_BYTES)),
             'export_unknownsetting' => get_string('export_unknownsetting', 'tool_configascode'),
             'export_uploadgone' => get_string('export_uploadgone', 'tool_configascode'),
+            'dashboardexport_badchoice' => get_string('dashboardexport_badchoice', 'tool_configascode'),
+            'dashboardexport_unwritable' => get_string('dashboardexport_unwritable', 'tool_configascode'),
             default => get_string('export_failed', 'tool_configascode'),
         };
     }
