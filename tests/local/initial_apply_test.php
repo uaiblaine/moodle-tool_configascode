@@ -784,6 +784,69 @@ final class initial_apply_test extends advanced_testcase {
             'a print' => ["print 'x'"],
             'the globals' => ["\$GLOBALS['initialdenylist']"],
             'a count written by reference' => ["str_replace('a', 'b', 'c', \$CFG)"],
+            'a division by zero' => ['1 % 0'],
+            'a maximum of nothing' => ['max([])'],
+            'a string function of a value that may be false' => ["trim(getenv('X'))"],
+            'an object in a concatenation' => ["\$CFG->wwwroot . '/x'"],
+            'a constant that may be undefined' => ['TOOL_CONFIGASCODE_UNDEFINED'],
+            'a read call with a second argument' => ["intval(getenv('X'), 16)"],
+            'getenv without its name' => ['getenv()'],
+            'a minus on a string' => ["-'x'"],
+            'a call on a grouped result' => ["(getenv('X'))('y')"],
+            'an array' => ["[getenv('X')]"],
+            'two unparenthesised ternaries' => ["getenv('X') ? 1 : (getenv('Y') ? 2 : 3) ? 4 : 5"],
+            'arithmetic on a number' => ['1 - 1'],
+            'a variable' => ['$value'],
+            'a chain too long to compile everywhere' => [implode(' && ', array_fill(0, 50, "getenv('X')"))],
+        ];
+    }
+
+    /**
+     * A setting's line built only from forms that can neither write nor stop core's include is left out, and the rest of
+     * the file applies: literals, getenv() of a name, intval(), boolval(), floatval() and strval() of one argument, a
+     * cast, a comparison, a logical operator, a ternary, a null coalescing and a concatenation.
+     *
+     * @param string $expression The right side of the setting's line.
+     */
+    #[DataProvider('contained_expression_provider')]
+    public function test_a_line_that_can_neither_write_nor_stop_is_left_out(string $expression): void {
+        set_config('forcelogin', '0');
+        $this->file('prod.initial.php', [
+            "\$defaults['moodle']['cachejs'] = {$expression};",
+            "\$defaults['moodle']['forcelogin'] = 1;",
+        ]);
+
+        $plan = $this->applier()->plan(initial_apply::MODE_RESET);
+
+        $this->assertNull($plan['refusal']);
+        $this->assertSame(['none/cachejs'], array_column($plan['unread'], 'name'));
+        $this->applier()->apply(initial_apply::MODE_RESET);
+        $this->assertSame('1', $this->row('forcelogin'));
+    }
+
+    /**
+     * Right sides that can neither write nor end core's include of the file.
+     *
+     * @return array
+     */
+    public static function contained_expression_provider(): array {
+        return [
+            'getenv of a name' => ["getenv('X')"],
+            'a qualified getenv' => ["\\getenv('X')"],
+            'a default' => ["getenv('X') ?: 'a'"],
+            'a coalescing' => ["getenv('X') ?? null"],
+            'an integer of it' => ["intval(getenv('X'))"],
+            'a cast' => ["(bool) getenv('X')"],
+            'a comparison' => ["getenv('X') === 'yes'"],
+            'a ternary' => ["getenv('X') ? 1 : -1"],
+            'a negation' => ["!getenv('X')"],
+            'a concatenation' => ["'a' . getenv('X')"],
+            'a grouping' => ["(getenv('X') ?: 'a') . 'b'"],
+            'a ternary in each branch' => ["getenv('X') ? (getenv('Y') ? 1 : 2) : (getenv('Z') ? 3 : 4)"],
+            'a negative float' => ["getenv('X') ? -1.5 : 0"],
+            'a plain name' => ["getenv('X') ? TRUE : null"],
+            'a chain within the bound' => [implode(' && ', array_fill(0, 40, "getenv('X')"))],
+            'a string of it' => ["strval(floatval(getenv('X')))"],
         ];
     }
 

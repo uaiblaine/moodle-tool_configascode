@@ -317,7 +317,7 @@ final class policy_reader_test extends advanced_testcase {
             "\$initialdenylist[] = 'Mod-X';",
             '$initialallowlist = [];',
             "\$initialallowlist[] = 'mod_*';",
-            "\$initialallowlist[] = strtolower('MOD_X');",
+            "\$initialallowlist[] = strval('MOD_X');",
             '$initialallowlist[] = $initialallowlist = 1;',
         ]);
         $reader = self::reader([
@@ -459,12 +459,13 @@ final class policy_reader_test extends advanced_testcase {
      * never an entry; what came before is still read.
      *
      * @param string $statement The statement, on line 3 of the file.
+     * @param string $closer What closes its block after line 5, so that the file parses.
      */
     #[DataProvider('stopping_statement_provider')]
-    public function test_reader_stops_after_flow_it_cannot_follow(string $statement): void {
+    public function test_reader_stops_after_flow_it_cannot_follow(string $statement, string $closer = ''): void {
         $reader = self::reader([
             'prod.php' => "<?php\n\$CFG->forcelogin = 1;\n" . $statement . "\n\$CFG->enablebadges = 0;\n"
-                . "\$CFG->enableblogs = 0;\n",
+                . "\$CFG->enableblogs = 0;\n" . $closer . "\n",
         ]);
 
         $file = $reader->read('prod')['files']['env'];
@@ -493,13 +494,37 @@ final class policy_reader_test extends advanced_testcase {
             'goto' => ['goto end;'],
             'throw' => ["throw new \\Exception('x');"],
             'throw in a block' => ["if (getenv('X')) { throw new \\Exception('x'); }"],
-            'if with a colon' => ['if (false):'],
-            'while with a colon' => ['while (false):'],
-            'for with a colon' => ['for ($i = 0; $i < 0; $i++):'],
-            'foreach with a colon' => ['foreach ([] as $x):'],
-            'switch with a colon' => ['switch (1): case 2: break;'],
-            'declare with a colon' => ['declare(ticks=1):'],
+            'a close tag in a block' => ["if (getenv('X')) { ?><?php", '}'],
+            'a close tag after a condition' => ["if (getenv('X')) ?><?php"],
+            'a close tag after a statement in a block' => ["if (getenv('X')) { \$a = 1; ?><?php", '}'],
+            'a close tag in a loop' => ["while (getenv('X')) { ?><?php", 'break; }'],
+            'if with a colon' => ['if (false):', 'endif;'],
+            'while with a colon' => ['while (false):', 'endwhile;'],
+            'for with a colon' => ['for ($i = 0; $i < 0; $i++):', 'endfor;'],
+            'foreach with a colon' => ['foreach ([] as $x):', 'endforeach;'],
+            'switch with a colon' => ['switch (1): case 2: break;', 'endswitch;'],
+            'declare with a colon' => ['declare(ticks=1):', 'enddeclare;'],
         ];
+    }
+
+    /**
+     * A file that does not parse never runs, since core's include of it throws before its first line: it is unread
+     * whole, the line before the error included. The control is the same file without the error.
+     */
+    public function test_a_file_that_does_not_parse_is_unread(): void {
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $text = fn(string $broken): string => "<?php\n\$defaults['moodle']['forcelogin'] = 1;\n{$broken}\n";
+        $reader = self::reader(['prod.initial.php' => $text("\$defaults['moodle']['cachejs'] = 1);")]);
+
+        $file = $reader->read('prod')['files']['envinitial'];
+
+        $this->assertSame([], $file['entries']);
+        $this->assertSame([['line' => 0, 'name' => null]], $file['unread']);
+
+        $file = self::reader(['prod.initial.php' => $text("\$defaults['moodle']['cachejs'] = 1;")])
+            ->read('prod')['files']['envinitial'];
+        $this->assertSame(['none/forcelogin', 'none/cachejs'], array_keys($file['entries']));
     }
 
     /**
@@ -515,7 +540,7 @@ final class policy_reader_test extends advanced_testcase {
                 fn(\ReflectionParameter $parameter): bool => $parameter->isPassedByReference(),
             ),
         ));
-        $calls = (new \ReflectionClassConstant(policy_reader::class, 'PURE_CALLS'))->getValue();
+        $calls = array_merge(['getenv'], (new \ReflectionClassConstant(policy_reader::class, 'READ_CALLS'))->getValue());
 
         $this->assertNotEmpty($calls);
         foreach ($calls as $function) {
@@ -525,8 +550,9 @@ final class policy_reader_test extends advanced_testcase {
     }
 
     /**
-     * The statements that stop nothing: the guard, a return inside a function or a closure, a braced block and a
-     * ternary. In an initial file Moodle's own guard stops nothing either, since core includes the file.
+     * The statements that stop nothing: the guard, a return inside a function or a closure, a braced block, a
+     * ternary and a close tag between two whole statements. In an initial file Moodle's own guard stops nothing
+     * either, since core includes the file.
      */
     public function test_reader_reads_on_after_flow_that_ends_nothing(): void {
         $reader = self::reader([
@@ -537,6 +563,7 @@ final class policy_reader_test extends advanced_testcase {
                 '$closure = function () { return 2; };',
                 'class helper_class { public function value(): int { return 3; } }',
                 'if (getenv(\'X\')) { $other = true ? 1 : 2; }',
+                '?><?php',
                 '$CFG->enablebadges = 0;',
                 '',
             ]),

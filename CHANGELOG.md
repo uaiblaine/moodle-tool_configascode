@@ -3,6 +3,21 @@
 All notable changes to this fork are documented in this file. Upstream's changes are in
 [martinholden/moodle-tool_configascode](https://github.com/martinholden/moodle-tool_configascode).
 
+## [2026121305] - 2026-12-14 (fork 1.0.1+uai.17)
+
+### Security
+
+- A setting's line in an initial file that the plugin leaves out is judged by a closed grammar: scalar literals,
+  `true`, `false`, `null`, `getenv()` of a quoted name, `intval()`, `boolval()`, `floatval()` or `strval()` of one
+  argument, the sign of a number, comparisons, logical operators, one ternary at each depth, `??`, concatenation and
+  scalar casts, in at most 200 tokens (a longer chain of `&&` can exhaust the stack when PHP compiles it). Anything
+  else (a variable, an array, a constant, arithmetic, `trim()` or any other call) makes the initial run refuse the
+  file: a line that throws ends core's include of the file, while the run would have applied the lines after it.
+- A file that does not parse is not read at all, so the initial run refuses it: core's include of it throws before its
+  first line.
+- Reading stops after a statement a close tag cuts short (a block left open, or a condition or loop without its
+  body): what follows the tag may be conditional.
+
 ## [2026121304] - 2026-12-13 (fork 1.0.1+uai.16)
 
 ### Security

@@ -385,7 +385,7 @@ final class apply_initial_plugins_task_db_test extends advanced_testcase {
         $this->prod([
             '$initialdenylist = [];',
             "\$initialdenylist[] = 'mod_forum';",
-            "\$initialdenylist[] = strtolower('MOD_GLOSSARY');",
+            "\$initialdenylist[] = strval('MOD_GLOSSARY');",
             '$initialallowlist = [];',
             "\$initialallowlist[] = 'dataformat_csv';",
             "\$initialallowlist[] = 'dataformat_excel';",
