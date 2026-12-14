@@ -79,43 +79,35 @@ class policy_reader {
     private const LIST_ENTRY = '/^[a-z][a-z0-9]*_(?:[a-z0-9_]+|\*)$/D';
 
     /**
-     * Tokens by which an expression changes something besides its value: an assignment, an increment, an include or
-     * eval, the backtick ("\x60", a shell command), a new object,
-     * a clone and a class's member (a constructor or __clone() runs, and naming a class may autoload it), a function
-     * defined in place, a reference (which can bind a variable the reader does not follow) and print, which writes. A
-     * throw ends core's include of the file: {@see self::stops_reading()} stops at one before any line is judged.
+     * The functions a contained expression may call by their plain name, each with one argument: on any value the
+     * grammar builds (a string, a number, a boolean or null) each returns a scalar, and none writes an argument, calls
+     * back or throws. getenv() is admitted apart, with a string literal: without its name it returns an array.
      */
-    private const EFFECT_TOKENS = [
-        '=', '$', T_PLUS_EQUAL, T_MINUS_EQUAL, T_MUL_EQUAL, T_DIV_EQUAL, T_CONCAT_EQUAL, T_MOD_EQUAL, T_AND_EQUAL,
-        T_OR_EQUAL, T_XOR_EQUAL, T_SL_EQUAL, T_SR_EQUAL, T_POW_EQUAL, T_COALESCE_EQUAL, T_INC, T_DEC, T_INCLUDE,
-        T_INCLUDE_ONCE, T_REQUIRE, T_REQUIRE_ONCE, T_EVAL, "\x60", T_NEW, T_DOUBLE_COLON, T_FUNCTION, T_FN,
-        T_CLONE, T_AMPERSAND_FOLLOWED_BY_VAR_OR_VARARG, T_PRINT,
+    private const READ_CALLS = ['boolval', 'floatval', 'intval', 'strval'];
+
+    /** The names a contained expression may read without a call: they are always defined. */
+    private const PLAIN_NAMES = ['false', 'null', 'true'];
+
+    /**
+     * The operators a contained expression may use, none of which writes, calls or throws on a scalar: a comparison, a
+     * logical operator, the ternary's colon, null coalescing, concatenation and a scalar cast. Arithmetic is not among
+     * them: a non-numeric string or a zero divisor throws, so '-' is admitted only as the sign of a number literal.
+     */
+    private const OPERATORS = [
+        '!', '.', '<', '>', ':', T_BOOLEAN_AND, T_BOOLEAN_OR, T_LOGICAL_AND, T_LOGICAL_OR, T_LOGICAL_XOR, T_COALESCE,
+        T_IS_EQUAL, T_IS_NOT_EQUAL, T_IS_IDENTICAL, T_IS_NOT_IDENTICAL, T_IS_SMALLER_OR_EQUAL, T_IS_GREATER_OR_EQUAL,
+        T_SPACESHIP, T_INT_CAST, T_BOOL_CAST, T_DOUBLE_CAST, T_STRING_CAST,
     ];
 
     /**
-     * The functions an expression may call and still change nothing: each only reads its arguments or the environment,
-     * and none takes a parameter by reference. Any other call (set_config(), define(), file_put_contents(), extract(),
-     * which writes the including function's variables, the lists among them; filter_var(), whose FILTER_CALLBACK calls
-     * any function; constant() and defined(), which autoload the class a name holds; str_replace(), which writes its
-     * count into the variable passed fourth) is an effect the reader cannot see, so the list names what is admitted.
+     * The most tokens a contained expression may hold. The parser builds a chain of '&&' or '?:' of any length, but
+     * compiling one of some ten thousand terms exhausts the C stack, a fatal error that ends core's include; a value
+     * written by hand stays far below this.
      */
-    private const PURE_CALLS = [
-        'abs', 'boolval', 'explode', 'floatval', 'getenv', 'implode', 'in_array', 'intval', 'json_decode', 'ltrim', 'max',
-        'min', 'round', 'rtrim', 'sprintf', 'strtolower', 'strtoupper', 'strval', 'trim',
-    ];
+    private const MAX_CONTAINED_TOKENS = 200;
 
-    /**
-     * The tokens after which a '(' only groups or belongs to a construct: an operator, a separator, the start of the
-     * expression (null), array(), isset(), empty(), match() and a scalar cast. After anything else (a variable, a
-     * string, an interpolated string's closing quote, a heredoc, a result) the '(' calls what came before it.
-     */
-    private const GROUP_AFTER = [
-        null, '(', '[', ',', '?', ':', '=', '.', '+', '-', '*', '/', '%', '!', '~', '^', '|', '<', '>',
-        T_AMPERSAND_NOT_FOLLOWED_BY_VAR_OR_VARARG, T_BOOLEAN_AND, T_BOOLEAN_OR, T_LOGICAL_AND, T_LOGICAL_OR, T_LOGICAL_XOR,
-        T_COALESCE, T_IS_EQUAL, T_IS_NOT_EQUAL, T_IS_IDENTICAL, T_IS_NOT_IDENTICAL, T_IS_SMALLER_OR_EQUAL,
-        T_IS_GREATER_OR_EQUAL, T_SPACESHIP, T_SL, T_SR, T_POW, T_DOUBLE_ARROW, T_ARRAY, T_ISSET, T_EMPTY, T_MATCH,
-        T_INT_CAST, T_BOOL_CAST, T_DOUBLE_CAST, T_STRING_CAST, T_ARRAY_CAST,
-    ];
+    /** Tokens of text outside PHP: an open or close tag, inline HTML. */
+    private const TAGS = [T_OPEN_TAG, T_OPEN_TAG_WITH_ECHO, T_CLOSE_TAG, T_INLINE_HTML];
 
     /** Moodle's own guard, which stops nothing in an initial file: core includes it after defining the constant. */
     private const MOODLE_GUARDS = [
@@ -231,12 +223,13 @@ class policy_reader {
         }
         $result['exists'] = true;
 
-        // A link out of the directory, or a file too large to tokenise, is not read at all.
+        // A link out of the directory, a file too large to tokenise, or one that does not parse (core's include of it
+        // throws before its first line runs) is not read at all.
         $real = realpath($path);
         $size = ($real === false) ? false : filesize($real);
         $text = ($real === false || dirname($real) !== $directory || $size === false || $size > self::MAX_FILE_SIZE)
             ? false : file_get_contents($real);
-        if ($text === false) {
+        if ($text === false || !self::parses($text)) {
             $result['unread'][] = ['line' => 0, 'name' => null];
             return $result;
         }
@@ -263,6 +256,22 @@ class policy_reader {
     }
 
     /**
+     * Whether PHP text parses. A compile error the parser does not see (two unparenthesised ternaries) is refused where
+     * an expression is judged, {@see self::is_contained_expression()}.
+     *
+     * @param string $text PHP text.
+     * @return bool
+     */
+    private static function parses(string $text): bool {
+        try {
+            token_get_all($text, TOKEN_PARSE);
+            return true;
+        } catch (\CompileError $e) {
+            return false;
+        }
+    }
+
+    /**
      * Splits PHP text into statements of significant tokens, each token [id, text, line].
      *
      * A statement ends at ';' or at the '}' that closes its outermost brace; text outside PHP (inline HTML, an open or
@@ -286,7 +295,7 @@ class policy_reader {
                 $line += substr_count($tokentext, "\n");
                 continue;
             }
-            if (in_array($id, [T_OPEN_TAG, T_OPEN_TAG_WITH_ECHO, T_CLOSE_TAG, T_INLINE_HTML], true)) {
+            if (in_array($id, self::TAGS, true)) {
                 if ($current) {
                     $statements[] = $current;
                 }
@@ -335,8 +344,10 @@ class policy_reader {
      * Whether nothing from a statement on can be read as unconditional.
      *
      * True for an exit or die anywhere but in the guard; for a return, goto or throw outside every function body, in a
-     * block or not (a throw ends core's include of the file as a return does); and for a control structure in its
-     * alternative syntax, whose body the statement splitting cannot hold together.
+     * block or not (a throw ends core's include of the file as a return does); for a control structure in its
+     * alternative syntax, whose body the statement splitting cannot hold together; and for a statement a tag cut short
+     * (left open, or not ended by ';' or '}'), whose block or body goes on past the tag: what follows the tag may be
+     * conditional, or the body of a loop.
      *
      * @param array $statement Tokens of the statement.
      * @param string $layer A LAYER_ constant.
@@ -348,6 +359,12 @@ class policy_reader {
             return false;
         }
         $ids = array_column($statement, 0);
+        $opened = count(array_intersect($ids, ['(', '[', '{', T_CURLY_OPEN, T_DOLLAR_OPEN_CURLY_BRACES]));
+        $closed = count(array_intersect($ids, [')', ']', '}']));
+        $tag = count($ids) === 1 && in_array($ids[0], self::TAGS, true);
+        if (!$tag && ($opened > $closed || !in_array(end($ids), [';', '}'], true))) {
+            return true;
+        }
         $braces = [];
         $function = false;
         foreach ($ids as $position => $id) {
@@ -534,8 +551,7 @@ class policy_reader {
 
     /**
      * Whether a statement of an initial list's variable can change nothing but that list: `$list = ` or `$list[] = `
-     * followed by an expression with no further assignment, increment, include, eval, variable variable or use of
-     * $defaults.
+     * followed by an expression {@see self::is_contained_expression()} admits.
      *
      * @param array $statement Tokens of one statement whose first token is a list's variable.
      * @return bool
@@ -546,7 +562,7 @@ class policy_reader {
         if (($texts[$equals] ?? null) !== '=') {
             return false;
         }
-        return self::changes_nothing(array_slice($statement, $equals + 1));
+        return self::is_contained_expression(array_slice($statement, $equals + 1));
     }
 
     /**
@@ -598,8 +614,7 @@ class policy_reader {
 
     /**
      * Whether a statement of an initial file can change nothing but the setting it assigns: $defaults['x']['y'] =
-     * followed by an expression with no further assignment, increment, include, eval, variable variable or use of
-     * $defaults.
+     * followed by an expression {@see self::is_contained_expression()} admits.
      *
      * @param array $statement Tokens of one statement.
      * @return bool
@@ -612,50 +627,85 @@ class policy_reader {
         if ($plugin === null || ($statement[$end][1] ?? null) !== '=') {
             return false;
         }
-        return self::changes_nothing(array_slice($statement, $end + 1));
+        return self::is_contained_expression(array_slice($statement, $end + 1));
     }
 
     /**
-     * Whether an expression, the right side of an assignment, can change nothing: no token of EFFECT_TOKENS, no use of
-     * $defaults, of $GLOBALS (which names them all) or of the initial lists' variables, which a call can change by
-     * reference (array_push()) unseen by the lists' own reading, and no call but of a function in PURE_CALLS by its
-     * plain name (a method, a static or a dynamic call is never one). The one test of
-     * both {@see self::changes_only_its_target()} and {@see self::changes_only_its_list()}.
+     * Whether an expression, the right side of an assignment, can neither change anything nor end core's include of the
+     * file, whatever the environment holds. A closed grammar, not a list of effects: scalar literals, the PLAIN_NAMES,
+     * getenv() of a string literal, a function of READ_CALLS with one argument, the sign of a number, the OPERATORS,
+     * parentheses that group and one ternary at each depth (two unparenthesised ones do not compile), in at most
+     * MAX_CONTAINED_TOKENS tokens. Anything else (a
+     * variable, an array, a constant, arithmetic, any other call) is refused, since each can write, call or throw for
+     * some value, and a throw ends the include while the reader would apply the lines after it. The one test of both
+     * {@see self::changes_only_its_target()} and {@see self::changes_only_its_list()}.
      *
-     * @param array $tokens Tokens of the expression.
+     * @param array $tokens Tokens of the expression, with or without its ';'.
      * @return bool
      */
-    private static function changes_nothing(array $tokens): bool {
+    private static function is_contained_expression(array $tokens): bool {
+        if ((end($tokens)[1] ?? null) === ';') {
+            array_pop($tokens);
+        }
+        $tokens = array_values($tokens);
+        if (count($tokens) > self::MAX_CONTAINED_TOKENS) {
+            return false;
+        }
+        $ternaries = [0];
+        $afteroperand = false;
         foreach ($tokens as $index => [$id, $text]) {
-            if (
-                in_array($text, ['$defaults', '$GLOBALS'], true) || in_array($text, self::INITIAL_LISTS, true)
-                || in_array($id, self::EFFECT_TOKENS, true)
-                || ($text === '(' && !self::opens_a_pure_call_or_group($tokens, $index))
-            ) {
+            $next = $tokens[$index + 1][0] ?? null;
+            if (in_array($id, [T_CONSTANT_ENCAPSED_STRING, T_LNUMBER, T_DNUMBER], true)) {
+                $afteroperand = true;
+            } else if (in_array($id, [T_STRING, T_NAME_FULLY_QUALIFIED], true)) {
+                $plain = $id === T_STRING && in_array(strtolower($text), self::PLAIN_NAMES, true);
+                if (($next === '(') ? !self::is_read_call($tokens, $index) : !$plain) {
+                    return false;
+                }
+                $afteroperand = $next !== '(';
+            } else if ($id === '(') {
+                // After a literal or a result, a '(' calls it.
+                if ($afteroperand) {
+                    return false;
+                }
+                $ternaries[] = 0;
+            } else if ($id === ')') {
+                array_pop($ternaries);
+                $afteroperand = true;
+            } else if ($id === '-') {
+                if ($afteroperand || !in_array($next, [T_LNUMBER, T_DNUMBER], true)) {
+                    return false;
+                }
+            } else if ($id === '?') {
+                if (++$ternaries[count($ternaries) - 1] > 1) {
+                    return false;
+                }
+                $afteroperand = false;
+            } else if (in_array($id, self::OPERATORS, true)) {
+                $afteroperand = false;
+            } else {
                 return false;
             }
         }
+        // The file parses, so the expression is not empty and its parentheses match.
         return true;
     }
 
     /**
-     * Whether the '(' at a position groups, belongs to a construct (array(), isset(), a cast), or calls a function of
-     * PURE_CALLS by its plain name; false for any other call: another function, a method, or a call on a variable, a
-     * string, an interpolated string or a result. What may come before a grouping is listed, so a token the list does
-     * not name is read as a call.
+     * Whether the name at a position, followed by '(', calls getenv() with a string literal or a function of
+     * READ_CALLS with an argument.
      *
      * @param array $tokens Tokens of the expression.
-     * @param int $index Position of the '('.
+     * @param int $index Position of the name.
      * @return bool
      */
-    private static function opens_a_pure_call_or_group(array $tokens, int $index): bool {
-        [$id, $text] = $tokens[$index - 1] ?? [null, null];
-        if (in_array($id, [T_STRING, T_NAME_FULLY_QUALIFIED, T_NAME_QUALIFIED, T_NAME_RELATIVE], true)) {
-            $before = $tokens[$index - 2][0] ?? null;
-            return !in_array($before, [T_OBJECT_OPERATOR, T_NULLSAFE_OBJECT_OPERATOR], true)
-                && in_array(strtolower(ltrim($text, '\\')), self::PURE_CALLS, true);
+    private static function is_read_call(array $tokens, int $index): bool {
+        $name = strtolower(ltrim($tokens[$index][1], '\\'));
+        $argument = $tokens[$index + 2][0] ?? null;
+        if ($name === 'getenv') {
+            return $argument === T_CONSTANT_ENCAPSED_STRING;
         }
-        return in_array($id, self::GROUP_AFTER, true);
+        return in_array($name, self::READ_CALLS, true) && $argument !== ')';
     }
 
     /**

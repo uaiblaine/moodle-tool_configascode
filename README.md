@@ -364,10 +364,13 @@ $initialdenylist[] = 'mod_lti';
   enabled log store, this plugin, the last multi-factor weight). The export page writes the denylist: mark a
   plugin row **Initial**. Write the allowlist by hand: the export does not carry it into the new file, and lists
   its lines among those to copy before deploying.
-- A setting's line that reads or changes either list (`array_push($initialdenylist, ...)`), calls a function other
-  than a few that only read (`getenv()`, `intval()`, `trim()` and the like) or a method, makes or clones an object,
-  takes a reference, reads `$GLOBALS`, prints, throws, or runs a shell command is a line the plugin cannot judge: the initial run refuses the file and the lists are not
-  read.
+- A setting's line whose value is not a plain literal is left out when it can neither change anything nor stop the
+  file: it may use only quoted strings, numbers (with their sign), `true`, `false`, `null`, `getenv('NAME')`,
+  `intval()`, `boolval()`, `floatval()` or `strval()` of one argument, comparisons, `!`, `&&`, `||`, one `? :` at
+  each level of parentheses, `??`, `.` and scalar casts. Any other line (one that uses a variable, an array, a
+  constant, arithmetic, `trim()` or another function, or that reads or changes either list) is a line the plugin
+  cannot judge: it might throw, which ends core's include of the file, or change what the plugin reads. The initial
+  run refuses the file and the lists are not read. So does a file that does not parse.
 - `$initialallowlist` and `$initialdenylist` are plain variables: when core includes the file through
   `local/defaults.php` they change nothing. The plugin reads them as text, never running the file. A list
   starts at its `= [];` line; each entry is a quoted string on a line of its own after it.

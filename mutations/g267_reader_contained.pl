@@ -1,2 +1,2 @@
-# Take every statement of a list as changing only that list.
-s~(private static function changes_nothing\(array \$tokens\): bool \{\n)~${1}        return true;\n~;
+# Every setting's line and list statement is contained.
+s~(private static function is_contained_expression\(array \$tokens\): bool \{\n)~${1}        return true;\n~;
