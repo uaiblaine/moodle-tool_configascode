@@ -366,11 +366,15 @@ $initialdenylist[] = 'mod_lti';
   its lines among those to copy before deploying.
 - A setting's line whose value is not a plain literal is left out when it can neither change anything nor stop the
   file: it may use only quoted strings, numbers (with their sign), `true`, `false`, `null`, `getenv('NAME')`,
-  `intval()`, `boolval()`, `floatval()` or `strval()` of one argument, comparisons, `!`, `&&`, `||`, one `? :` at
-  each level of parentheses, `??`, `.` and scalar casts. Any other line (one that uses a variable, an array, a
-  constant, arithmetic, `trim()` or another function, or that reads or changes either list) is a line the plugin
-  cannot judge: it might throw, which ends core's include of the file, or change what the plugin reads. The initial
-  run refuses the file and the lists are not read. So does a file that does not parse.
+  `intval()`, `boolval()`, `floatval()` or `strval()` of one argument (no named argument), comparisons, `!`, `&&`,
+  `||`, one `? :` at each level of parentheses, `??`, `.` and scalar casts. Any other line (one that uses a
+  variable, an array, a constant, arithmetic, `trim()` or another function, or that reads or changes either list) is
+  a line the plugin cannot judge: it might throw, which ends core's include of the file, or change what the plugin
+  reads. The initial run refuses the file and the lists are not read. So does a file that does not parse, and so
+  does a line calling one of those five functions when PHP's `disable_functions` lists it: a disabled function is
+  undefined, and calling it throws. The plugin sees only the `disable_functions` of the process that runs the initial
+  apply (the administration page on the web, `cli/applyinitial.php` and the scheduled task on the command line),
+  while core includes the file in both: keep the same list in the web server's `php.ini` and the command line's.
 - `$initialallowlist` and `$initialdenylist` are plain variables: when core includes the file through
   `local/defaults.php` they change nothing. The plugin reads them as text, never running the file. A list
   starts at its `= [];` line; each entry is a quoted string on a line of its own after it.

@@ -3,6 +3,18 @@
 All notable changes to this fork are documented in this file. Upstream's changes are in
 [martinholden/moodle-tool_configascode](https://github.com/martinholden/moodle-tool_configascode).
 
+## [2026121306] - 2026-12-14 (fork 1.0.1+uai.18)
+
+### Security
+
+- A setting's line in an initial file that calls a function PHP's `disable_functions` lists makes the initial run
+  refuse the file: a disabled function is undefined, and calling it ends core's include of the file. The run sees the
+  list of the process it runs in; the README asks for the same list on the web and on the command line.
+- A colon in such a line closes a ternary only: `intval(true: 1)` names an argument the function does not have, which
+  throws, and makes the initial run refuse the file.
+- `getenv()` in such a line takes a quoted name alone: `getenv('x' ? null : null)` reads `getenv(null)`, which returns
+  an array.
+
 ## [2026121305] - 2026-12-14 (fork 1.0.1+uai.17)
 
 ### Security
