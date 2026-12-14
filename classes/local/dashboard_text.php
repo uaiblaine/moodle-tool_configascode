@@ -255,7 +255,8 @@ final class dashboard_text {
      * @return string
      */
     public static function review_line(string $title, string $text): string {
-        $excerpt = self::clean((string)preg_replace('/\s+/u', ' ', $text));
+        // Cleaned first: a byte that is no UTF-8 makes the /u pattern fail, which would empty the excerpt.
+        $excerpt = (string)preg_replace('/\s+/u', ' ', self::clean($text));
         if (\core_text::strlen($excerpt) > self::EXCERPT_LENGTH) {
             $excerpt = rtrim(\core_text::substr($excerpt, 0, self::EXCERPT_LENGTH)) . '…';
         }

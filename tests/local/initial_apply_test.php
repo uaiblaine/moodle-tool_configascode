@@ -696,6 +696,8 @@ final class initial_apply_test extends advanced_testcase {
         $named = "\$defaults['moodle']['cachejs']";
         return [
             'a chain' => ["{$named} = {$other} = 0;"],
+            'a chain through another variable' => ["{$named} = \$value = 0;"],
+            'a read of another setting' => ["{$named} = {$other};"],
             'a chain of the denylist variable' => ["\$denylist = {$other} = 0;"],
             'a reference' => ["{$named} = &{$other};"],
             'a compound assignment' => ["{$named} = ({$other} .= '0');"],
@@ -772,6 +774,15 @@ final class initial_apply_test extends advanced_testcase {
             'a call on a string' => ["'set_config'('x', 'y')"],
             'a new object' => ['new \\stdClass'],
             'a class constant' => ['\\core\\output\\icon_system::FONTAWESOME'],
+            'a filter with a callback' => ["filter_var('x', FILTER_CALLBACK, ['options' => 'phpinfo'])"],
+            'a call on an interpolated string' => ['"$fn"(\'x\')'],
+            'a call on a braced interpolation' => ['"{$fn}"(\'x\')'],
+            'a constant read by name' => ["constant('\\\\core\\\\output\\\\icon_system::FONTAWESOME')"],
+            'a constant tested by name' => ["defined('\\\\core\\\\output\\\\icon_system::FONTAWESOME')"],
+            'a reference' => ['&$other'],
+            'a clone' => ['clone $CFG'],
+            'a print' => ["print 'x'"],
+            'the globals' => ["\$GLOBALS['initialdenylist']"],
         ];
     }
 

@@ -1,0 +1,2 @@
+# Judge a line that prints contained.
+s~T_AMPERSAND_FOLLOWED_BY_VAR_OR_VARARG, T_PRINT,~T_AMPERSAND_FOLLOWED_BY_VAR_OR_VARARG,~;

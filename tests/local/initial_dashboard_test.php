@@ -1062,6 +1062,9 @@ final class initial_dashboard_test extends advanced_testcase {
                 $this->assertSame('dashboardexport_badchoice', $e->errorcode, $case);
             }
         }
+        $this->assertSame(get_string('pluginname', 'block_calendar_month'), $blocks[$bad['secret value']]['title']);
+        $this->assertStringNotContainsString('u:pw@', var_export($export, true));
+        $this->assertSame('Month', $blocks[$good]['title']);
         $this->assertSame(initial_dashboard::CLASS_EXPORTABLE, $blocks[$good]['class']);
         $this->assertTrue($choices['blocks'][$good]);
         $text = $engine->render('prod', $choices);
@@ -1135,6 +1138,7 @@ final class initial_dashboard_test extends advanced_testcase {
         $this->file([
             "\$dashboard['__default']['content'] = [",
             "    ['block' => 'html', 'config' => ['text' => 'x', 'token' => 'Hunter2-key']],",
+            "    ['block' => 'html', 'config' => ['title' => 'https://u:Hunter2-title@host.test/x', 'text' => 'x']],",
             "    ['block' => 'html', 'config' => ['text' => 'https://u:Hunter2-pw@host.test/x']],",
             "    ['block' => 'html', 'config' => ['text' => 'x', 'colour' => 'red']],",
             "    ['block' => 'html', 'config' => ['text' => ['x']]],",
@@ -1151,6 +1155,7 @@ final class initial_dashboard_test extends advanced_testcase {
         $result = $this->engine()->apply(initial_dashboard::MODE_RESET, false, null);
 
         $this->assertSame([
+            initial_dashboard::SKIP_SECRET,
             initial_dashboard::SKIP_SECRET,
             initial_dashboard::SKIP_SECRET,
             initial_dashboard::SKIP_CONFIG,
@@ -1174,6 +1179,8 @@ final class initial_dashboard_test extends advanced_testcase {
         $this->assertStringContainsString(dashboard_text::skip_label(initial_dashboard::SKIP_SECRET), $lines);
         $this->assertStringContainsString(dashboard_text::skip_label(initial_dashboard::SKIP_CONFIG), $lines);
         $this->assertStringContainsString(dashboard_text::skip_label(initial_dashboard::SKIP_RECORDS), $lines);
+        $this->assertStringNotContainsString('Hunter2', $lines);
+        $this->assertStringNotContainsString('Hunter2', var_export($plan, true));
     }
 
     /**
@@ -1211,7 +1218,9 @@ final class initial_dashboard_test extends advanced_testcase {
 
     /**
      * A Text block whose text holds markup is noted for review in the plan's lines, with an excerpt of its text without
-     * control characters; the control, a Text block of plain words, gets no note.
+     * control characters, whose excerpt survives a byte that is no UTF-8. Markdown counts its attribute blocks, its
+     * reference definitions with a space before the colon or after a lone carriage return, and its abbreviations. The
+     * control, a Text block of plain words, gets no note.
      */
     public function test_markup_in_a_text_block_is_noted_for_review(): void {
         $this->file([
@@ -1220,12 +1229,24 @@ final class initial_dashboard_test extends advanced_testcase {
             "    ['block' => 'html', 'config' => ['title' => 'Words', 'text' => 'Plain words only.']],",
             "    ['block' => 'html', 'config' => ['title' => 'Ref', 'text' => 'Go [here][1].\n\n[1]: javascript:x',"
                 . " 'format' => FORMAT_MARKDOWN]],",
+            "    ['block' => 'html', 'config' => ['title' => 'Attr', 'text' => '## Hi {onclick=alert(2)}',"
+                . " 'format' => FORMAT_MARKDOWN]],",
+            "    ['block' => 'html', 'config' => ['title' => 'Spaced', 'text' => 'Go [x][1].\n\n[1] : javascript:y',"
+                . " 'format' => FORMAT_MARKDOWN]],",
+            "    ['block' => 'html', 'config' => ['title' => 'Return', 'text' => 'Go [x][1]." . chr(13) . chr(13)
+                . "[1]: javascript:y', 'format' => FORMAT_MARKDOWN]],",
+            "    ['block' => 'html', 'config' => ['title' => 'Abbr', 'text' => 'An HTML word.\n\n*[HTML]: Hyper',"
+                . " 'format' => FORMAT_MARKDOWN]],",
             "];",
         ]);
 
         $plan = $this->engine()->plan(initial_dashboard::MODE_RESET);
         $blocks = $plan['pages']['__default']['regions']['content'];
         $this->assertTrue($blocks[2]['markup']);
+        $this->assertTrue($blocks[3]['markup']);
+        $this->assertTrue($blocks[4]['markup']);
+        $this->assertTrue($blocks[5]['markup']);
+        $this->assertTrue($blocks[6]['markup']);
         $lines = dashboard_text::plan_lines($plan);
         $reviews = array_values(array_filter($lines, fn(string $line): bool => str_contains($line, 'alert(1)')));
 
@@ -1236,6 +1257,9 @@ final class initial_dashboard_test extends advanced_testcase {
         $this->assertStringContainsString('<script>alert(1)</script>', $reviews[0]);
         $this->assertStringNotContainsString(chr(27), implode("\n", $lines));
         $this->assertStringNotContainsString('Plain words only.', implode("\n", $lines));
+        // A file refuses a text that is no UTF-8; a review line of one still shows its words.
+        $this->assertStringContainsString('keep-this', dashboard_text::review_line('Bytes', '<b>x</b>' . chr(255) . ' keep-this'));
+        $this->assertStringContainsString('keep-this', dashboard_text::review_line('Bytes', '<b>x</b> keep-this'));
     }
 
     /**

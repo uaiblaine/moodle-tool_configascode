@@ -491,6 +491,8 @@ final class policy_reader_test extends advanced_testcase {
             'another guard' => ["defined('MOODLE_INTERNAL') || die();"],
             'die in a function' => ['function stop_here() { die(); }'],
             'goto' => ['goto end;'],
+            'throw' => ["throw new \\Exception('x');"],
+            'throw in a block' => ["if (getenv('X')) { throw new \\Exception('x'); }"],
             'if with a colon' => ['if (false):'],
             'while with a colon' => ['while (false):'],
             'for with a colon' => ['for ($i = 0; $i < 0; $i++):'],

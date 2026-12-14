@@ -535,6 +535,7 @@ class dashboard_file {
             return null;
         }
         return match (true) {
+            is_string($value) && !mb_check_encoding($value, 'UTF-8') => self::UNREAD_CONFIG,
             is_string($value) => str_contains($value, self::PLUGINFILE) ? self::UNREAD_PLUGINFILE : null,
             is_bool($value), $value === null => null,
             is_int($value) => (preg_match(self::INTEGER, (string)$value) === 1) ? null : self::UNREAD_CONFIG,

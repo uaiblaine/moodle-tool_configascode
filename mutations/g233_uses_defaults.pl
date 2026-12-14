@@ -1,2 +1,2 @@
 # Let a statement use the array it writes into.
-s~\$text \=\=\= \x27\$defaults\x27 \|\| in_array~in_array~s;
+s~in_array\(\$text, \[\x27\$defaults\x27, \x27\$GLOBALS\x27\], true\)~in_array(\$text, [\x27\$GLOBALS\x27], true)~s;

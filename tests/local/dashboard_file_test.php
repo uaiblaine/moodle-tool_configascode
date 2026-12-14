@@ -147,6 +147,8 @@ final class dashboard_file_test extends advanced_testcase {
                 dashboard_file::UNREAD_CONFIG, [$region("['block' => 'html', 'config' => ['a' => [[1]]]]")]],
             'numeric settings key' => [[$region("['block' => 'html', 'config' => [1 => 'a']]")],
                 dashboard_file::UNREAD_CONFIG, [$region("['block' => 'html', 'config' => ['a1' => 'a']]")]],
+            'setting not in UTF-8' => [[$region("['block' => 'html', 'config' => ['text' => 'a" . chr(255) . "']]")],
+                dashboard_file::UNREAD_CONFIG, [$region("['block' => 'html', 'config' => ['text' => 'a']]")]],
             'settings key with a dash' => [[$region("['block' => 'html', 'config' => ['a-b' => 'a']]")],
                 dashboard_file::UNREAD_CONFIG, [$region("['block' => 'html', 'config' => ['a_b' => 'a']]")]],
             'interpolated string' => [[$region("['block' => \"h{\$x}\"]")], dashboard_file::UNREAD_STATEMENT,

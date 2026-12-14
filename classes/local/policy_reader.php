@@ -80,24 +80,40 @@ class policy_reader {
 
     /**
      * Tokens by which an expression changes something besides its value: an assignment, an increment, an include or
-     * eval, a throw (which ends core's include of the file there), the backtick ("\x60", a shell command), a new object
-     * and a class's member (a constructor runs, and naming a class may autoload it) and a function defined in place.
+     * eval, the backtick ("\x60", a shell command), a new object,
+     * a clone and a class's member (a constructor or __clone() runs, and naming a class may autoload it), a function
+     * defined in place, a reference (which can bind a variable the reader does not follow) and print, which writes. A
+     * throw ends core's include of the file: {@see self::stops_reading()} stops at one before any line is judged.
      */
     private const EFFECT_TOKENS = [
         '=', '$', T_PLUS_EQUAL, T_MINUS_EQUAL, T_MUL_EQUAL, T_DIV_EQUAL, T_CONCAT_EQUAL, T_MOD_EQUAL, T_AND_EQUAL,
         T_OR_EQUAL, T_XOR_EQUAL, T_SL_EQUAL, T_SR_EQUAL, T_POW_EQUAL, T_COALESCE_EQUAL, T_INC, T_DEC, T_INCLUDE,
-        T_INCLUDE_ONCE, T_REQUIRE, T_REQUIRE_ONCE, T_EVAL, T_THROW, "\x60", T_NEW, T_DOUBLE_COLON, T_FUNCTION, T_FN,
+        T_INCLUDE_ONCE, T_REQUIRE, T_REQUIRE_ONCE, T_EVAL, "\x60", T_NEW, T_DOUBLE_COLON, T_FUNCTION, T_FN,
+        T_CLONE, T_AMPERSAND_FOLLOWED_BY_VAR_OR_VARARG, T_PRINT,
     ];
 
     /**
      * The functions an expression may call and still change nothing: each only reads its arguments or the environment.
      * Any other call (set_config(), define(), file_put_contents(), extract(), which writes the including function's
-     * variables, the lists among them) is an effect the reader cannot see, so the list names what is admitted.
+     * variables, the lists among them; filter_var(), whose FILTER_CALLBACK calls any function; constant() and defined(),
+     * which autoload the class a name holds) is an effect the reader cannot see, so the list names what is admitted.
      */
     private const PURE_CALLS = [
-        'abs', 'boolval', 'constant', 'defined', 'explode', 'filter_var', 'floatval', 'getenv', 'implode', 'in_array',
-        'intval', 'json_decode', 'ltrim', 'max', 'min', 'round', 'rtrim', 'sprintf', 'str_replace', 'strtolower',
-        'strtoupper', 'strval', 'trim',
+        'abs', 'boolval', 'explode', 'floatval', 'getenv', 'implode', 'in_array', 'intval', 'json_decode', 'ltrim', 'max',
+        'min', 'round', 'rtrim', 'sprintf', 'str_replace', 'strtolower', 'strtoupper', 'strval', 'trim',
+    ];
+
+    /**
+     * The tokens after which a '(' only groups or belongs to a construct: an operator, a separator, the start of the
+     * expression (null), array(), isset(), empty(), match() and a scalar cast. After anything else (a variable, a
+     * string, an interpolated string's closing quote, a heredoc, a result) the '(' calls what came before it.
+     */
+    private const GROUP_AFTER = [
+        null, '(', '[', ',', '?', ':', '=', '.', '+', '-', '*', '/', '%', '!', '~', '^', '|', '<', '>',
+        T_AMPERSAND_NOT_FOLLOWED_BY_VAR_OR_VARARG, T_BOOLEAN_AND, T_BOOLEAN_OR, T_LOGICAL_AND, T_LOGICAL_OR, T_LOGICAL_XOR,
+        T_COALESCE, T_IS_EQUAL, T_IS_NOT_EQUAL, T_IS_IDENTICAL, T_IS_NOT_IDENTICAL, T_IS_SMALLER_OR_EQUAL,
+        T_IS_GREATER_OR_EQUAL, T_SPACESHIP, T_SL, T_SR, T_POW, T_DOUBLE_ARROW, T_ARRAY, T_ISSET, T_EMPTY, T_MATCH,
+        T_INT_CAST, T_BOOL_CAST, T_DOUBLE_CAST, T_STRING_CAST, T_ARRAY_CAST,
     ];
 
     /** Moodle's own guard, which stops nothing in an initial file: core includes it after defining the constant. */
@@ -317,9 +333,9 @@ class policy_reader {
     /**
      * Whether nothing from a statement on can be read as unconditional.
      *
-     * True for an exit or die anywhere but in the guard; for a return or goto outside every function body, in a block or
-     * not; and for a control structure in its alternative syntax, whose body the statement splitting cannot hold
-     * together.
+     * True for an exit or die anywhere but in the guard; for a return, goto or throw outside every function body, in a
+     * block or not (a throw ends core's include of the file as a return does); and for a control structure in its
+     * alternative syntax, whose body the statement splitting cannot hold together.
      *
      * @param array $statement Tokens of the statement.
      * @param string $layer A LAYER_ constant.
@@ -337,7 +353,7 @@ class policy_reader {
             if ($id === T_EXIT) {
                 return true;
             }
-            if (($id === T_RETURN || $id === T_GOTO) && !in_array(true, $braces, true)) {
+            if (in_array($id, [T_RETURN, T_GOTO, T_THROW], true) && !in_array(true, $braces, true)) {
                 return true;
             }
             if ($id === T_ELSE && ($ids[$position + 1] ?? null) === ':') {
@@ -600,9 +616,9 @@ class policy_reader {
 
     /**
      * Whether an expression, the right side of an assignment, can change nothing: no token of EFFECT_TOKENS, no use of
-     * $defaults and none of the initial lists' variables, which a call can change by reference (array_push()) unseen by
-     * the lists' own reading, and no call but of a function in PURE_CALLS by its plain name (a method, a static or a
-     * dynamic call is never one). The one test of
+     * $defaults, of $GLOBALS (which names them all) or of the initial lists' variables, which a call can change by
+     * reference (array_push()) unseen by the lists' own reading, and no call but of a function in PURE_CALLS by its
+     * plain name (a method, a static or a dynamic call is never one). The one test of
      * both {@see self::changes_only_its_target()} and {@see self::changes_only_its_list()}.
      *
      * @param array $tokens Tokens of the expression.
@@ -611,7 +627,7 @@ class policy_reader {
     private static function changes_nothing(array $tokens): bool {
         foreach ($tokens as $index => [$id, $text]) {
             if (
-                $text === '$defaults' || in_array($text, self::INITIAL_LISTS, true)
+                in_array($text, ['$defaults', '$GLOBALS'], true) || in_array($text, self::INITIAL_LISTS, true)
                 || in_array($id, self::EFFECT_TOKENS, true)
                 || ($text === '(' && !self::opens_a_pure_call_or_group($tokens, $index))
             ) {
@@ -624,7 +640,8 @@ class policy_reader {
     /**
      * Whether the '(' at a position groups, belongs to a construct (array(), isset(), a cast), or calls a function of
      * PURE_CALLS by its plain name; false for any other call: another function, a method, or a call on a variable, a
-     * string or a result.
+     * string, an interpolated string or a result. What may come before a grouping is listed, so a token the list does
+     * not name is read as a call.
      *
      * @param array $tokens Tokens of the expression.
      * @param int $index Position of the '('.
@@ -637,7 +654,7 @@ class policy_reader {
             return !in_array($before, [T_OBJECT_OPERATOR, T_NULLSAFE_OBJECT_OPERATOR], true)
                 && in_array(strtolower(ltrim($text, '\\')), self::PURE_CALLS, true);
         }
-        return !in_array($id, [T_VARIABLE, T_CONSTANT_ENCAPSED_STRING, ')', ']', '}'], true);
+        return in_array($id, self::GROUP_AFTER, true);
     }
 
     /**
