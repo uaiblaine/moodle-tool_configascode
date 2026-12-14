@@ -90,11 +90,12 @@ class policy_reader {
 
     /**
      * The operators a contained expression may use, none of which writes, calls or throws on a scalar: a comparison, a
-     * logical operator, the ternary's colon, null coalescing, concatenation and a scalar cast. Arithmetic is not among
-     * them: a non-numeric string or a zero divisor throws, so '-' is admitted only as the sign of a number literal.
+     * logical operator, null coalescing, concatenation and a scalar cast. Arithmetic is not among them: a non-numeric
+     * string or a zero divisor throws, so '-' is admitted only as the sign of a number literal. The ternary's '?' and ':'
+     * are read apart, by {@see self::is_contained_expression()}.
      */
     private const OPERATORS = [
-        '!', '.', '<', '>', ':', T_BOOLEAN_AND, T_BOOLEAN_OR, T_LOGICAL_AND, T_LOGICAL_OR, T_LOGICAL_XOR, T_COALESCE,
+        '!', '.', '<', '>', T_BOOLEAN_AND, T_BOOLEAN_OR, T_LOGICAL_AND, T_LOGICAL_OR, T_LOGICAL_XOR, T_COALESCE,
         T_IS_EQUAL, T_IS_NOT_EQUAL, T_IS_IDENTICAL, T_IS_NOT_IDENTICAL, T_IS_SMALLER_OR_EQUAL, T_IS_GREATER_OR_EQUAL,
         T_SPACESHIP, T_INT_CAST, T_BOOL_CAST, T_DOUBLE_CAST, T_STRING_CAST,
     ];
@@ -677,9 +678,19 @@ class policy_reader {
                     return false;
                 }
             } else if ($id === '?') {
-                if (++$ternaries[count($ternaries) - 1] > 1) {
+                // One ternary at each depth: two unparenthesised ones do not compile.
+                if ($ternaries[count($ternaries) - 1] !== 0) {
                     return false;
                 }
+                $ternaries[count($ternaries) - 1] = 1;
+                $afteroperand = false;
+            } else if ($id === ':') {
+                // A colon closes the ternary its depth opened; any other names an argument (intval(true: 1)), which
+                // throws for every name a function of READ_CALLS does not declare.
+                if ($ternaries[count($ternaries) - 1] !== 1) {
+                    return false;
+                }
+                $ternaries[count($ternaries) - 1] = 2;
                 $afteroperand = false;
             } else if (in_array($id, self::OPERATORS, true)) {
                 $afteroperand = false;
@@ -692,8 +703,9 @@ class policy_reader {
     }
 
     /**
-     * Whether the name at a position, followed by '(', calls getenv() with a string literal or a function of
-     * READ_CALLS with an argument.
+     * Whether the name at a position, followed by '(', calls getenv() with a string literal alone or a function of
+     * READ_CALLS with an argument, and the function runs on this server: one its disable_functions lists is undefined,
+     * and calling it throws.
      *
      * @param array $tokens Tokens of the expression.
      * @param int $index Position of the name.
@@ -702,10 +714,27 @@ class policy_reader {
     private static function is_read_call(array $tokens, int $index): bool {
         $name = strtolower(ltrim($tokens[$index][1], '\\'));
         $argument = $tokens[$index + 2][0] ?? null;
+        if (!static::function_runs($name)) {
+            return false;
+        }
         if ($name === 'getenv') {
-            return $argument === T_CONSTANT_ENCAPSED_STRING;
+            // A literal that only begins the argument ('x' ? null : null) can make it null, and getenv(null) returns
+            // an array.
+            return $argument === T_CONSTANT_ENCAPSED_STRING && ($tokens[$index + 3][0] ?? null) === ')';
         }
         return in_array($name, self::READ_CALLS, true) && $argument !== ')';
+    }
+
+    /**
+     * Whether a function is defined in this process: PHP 8 leaves a function the server's disable_functions lists
+     * undefined. A function disabled only in the other SAPI (the web server's php.ini against the command line's) is
+     * not seen here, though core includes the file in both; the README asks for one list in both.
+     *
+     * @param string $name Function name, lower case.
+     * @return bool
+     */
+    protected static function function_runs(string $name): bool {
+        return function_exists($name);
     }
 
     /**

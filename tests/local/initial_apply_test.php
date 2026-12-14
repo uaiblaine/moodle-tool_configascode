@@ -31,6 +31,7 @@ require_once(__DIR__ . '/../fixtures/testable_policy_sync.php');
 require_once(__DIR__ . '/../fixtures/late_refusing_policy_sync.php');
 require_once(__DIR__ . '/../fixtures/refusing_lock_factory.php');
 require_once(__DIR__ . '/../fixtures/testable_policy_reader.php');
+require_once(__DIR__ . '/../fixtures/disabled_calls_policy_reader.php');
 
 /**
  * Tests of applying the initial files to an installed site.
@@ -791,6 +792,7 @@ final class initial_apply_test extends advanced_testcase {
             'a constant that may be undefined' => ['TOOL_CONFIGASCODE_UNDEFINED'],
             'a read call with a second argument' => ["intval(getenv('X'), 16)"],
             'getenv without its name' => ['getenv()'],
+            'getenv of null' => ['getenv(null)'],
             'a minus on a string' => ["-'x'"],
             'a call on a grouped result' => ["(getenv('X'))('y')"],
             'an array' => ["[getenv('X')]"],
@@ -798,6 +800,11 @@ final class initial_apply_test extends advanced_testcase {
             'arithmetic on a number' => ['1 - 1'],
             'a variable' => ['$value'],
             'a chain too long to compile everywhere' => [implode(' && ', array_fill(0, 50, "getenv('X')"))],
+            'a named argument of a plain name' => ['intval(true: 1)'],
+            'a null named argument' => ["strval(null: 'a')"],
+            'a colon in a ternary branch' => ["getenv('X') ? boolval(false: 1) : 2"],
+            'getenv of an expression that begins with a name' => ["getenv('X' ? null : null)"],
+            'getenv of the array getenv returns' => ["getenv('' ? '' : getenv('X' ? null : null))"],
         ];
     }
 
@@ -847,6 +854,55 @@ final class initial_apply_test extends advanced_testcase {
             'a plain name' => ["getenv('X') ? TRUE : null"],
             'a chain within the bound' => [implode(' && ', array_fill(0, 40, "getenv('X')"))],
             'a string of it' => ["strval(floatval(getenv('X')))"],
+            'a ternary in a call' => ["intval(getenv('X') ? 1 : 2)"],
+            'a short ternary in a call' => ["strval(getenv('X') ?: 'a')"],
+        ];
+    }
+
+    /**
+     * A call the server disables throws in core's include, so a line making one is not contained and the file is
+     * refused; the control, the same file read on a server that runs the call, leaves the line out and applies the rest.
+     *
+     * @param string $expression The right side of the setting's line.
+     */
+    #[DataProvider('disabled_call_provider')]
+    public function test_a_line_calling_a_disabled_function_is_not_contained(string $expression): void {
+        set_config('forcelogin', '0');
+        $this->file('prod.initial.php', [
+            "\$defaults['moodle']['cachejs'] = {$expression};",
+            "\$defaults['moodle']['forcelogin'] = 1;",
+        ]);
+        $reader = new disabled_calls_policy_reader(new presetshelper(''));
+        $reader->directory = $this->directory;
+        $disabled = new initial_apply($reader, testable_policy_sync::class);
+
+        $reason = get_string('applyrefused_unreadstatement', 'tool_configascode', ['file' => 'prod.initial.php', 'line' => 2]);
+        $this->assertSame($reason, $disabled->plan(initial_apply::MODE_RESET)['refusal']);
+        try {
+            $disabled->apply(initial_apply::MODE_RESET);
+            $this->fail('The file was applied.');
+        } catch (\moodle_exception $e) {
+            $this->assertSame('applyrefused', $e->errorcode);
+        }
+        $this->assertSame('0', $this->row('forcelogin'));
+
+        $plan = $this->applier()->plan(initial_apply::MODE_RESET);
+        $this->assertNull($plan['refusal']);
+        $this->assertSame(['none/cachejs'], array_column($plan['unread'], 'name'));
+        $this->applier()->apply(initial_apply::MODE_RESET);
+        $this->assertSame('1', $this->row('forcelogin'));
+    }
+
+    /**
+     * Contained lines that call a function {@see disabled_calls_policy_reader} disables.
+     *
+     * @return array
+     */
+    public static function disabled_call_provider(): array {
+        return [
+            'getenv' => ["getenv('X')"],
+            'a qualified getenv' => ["\\getenv('X')"],
+            'intval inside a call that runs' => ["strval(intval('1'))"],
         ];
     }
 

@@ -508,6 +508,28 @@ final class policy_reader_test extends advanced_testcase {
     }
 
     /**
+     * The reader asks whether a contained line's call runs from the fact PHP gives: in a process whose disable_functions
+     * lists a function, that function is undefined. The control is the same process without the setting.
+     */
+    public function test_a_disabled_function_does_not_run(): void {
+        $probe = make_request_directory() . '/probe.php';
+        file_put_contents($probe, implode("\n", [
+            '<?php',
+            'require($argv[1]);',
+            "\$runs = new ReflectionMethod(\\tool_configascode\\local\\policy_reader::class, 'function_runs');",
+            "echo var_export(\$runs->invoke(null, 'intval'), true);",
+        ]));
+        $run = function (string $settings) use ($probe): string {
+            $command = escapeshellarg(PHP_BINARY) . ' -n ' . $settings . ' ' . escapeshellarg($probe) . ' '
+                . escapeshellarg(__DIR__ . '/../../classes/local/policy_reader.php') . ' 2>&1';
+            return (string) shell_exec($command);
+        };
+
+        $this->assertSame('false', $run('-d disable_functions=intval'));
+        $this->assertSame('true', $run(''));
+    }
+
+    /**
      * A file that does not parse never runs, since core's include of it throws before its first line: it is unread
      * whole, the line before the error included. The control is the same file without the error.
      */
