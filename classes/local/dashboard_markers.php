@@ -199,6 +199,8 @@ final class dashboard_markers {
      * @return string[] The markers, plain text, in their order in the text.
      */
     public static function find(string $text): array {
+        // A byte that is no UTF-8 makes the /u pattern fail, and the text would show no marker.
+        $text = mb_convert_encoding($text, 'UTF-8', 'UTF-8');
         $patterns = [];
         $manager = get_string_manager();
         foreach (array_unique([current_language(), 'en']) as $language) {

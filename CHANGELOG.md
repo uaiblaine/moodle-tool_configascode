@@ -3,6 +3,24 @@
 All notable changes to this fork are documented in this file. Upstream's changes are in
 [martinholden/moodle-tool_configascode](https://github.com/martinholden/moodle-tool_configascode).
 
+## [2026121303] - 2026-12-13 (fork 1.0.1+uai.15)
+
+### Security
+
+- A setting's line in an initial file that calls `filter_var()`, `constant()` or `defined()`, calls a function through
+  an interpolated string or a heredoc, takes a reference, clones an object, prints, or reads `$GLOBALS` makes the
+  initial run refuse the file. Any token before a `(` that is not an operator, a separator or a construct reads as a
+  call.
+- A `throw` at the top of a policy or initial file stops the reading there, as a `return` does: the lines after it
+  are listed as unread, never as settings the file declares.
+- A Text block in Markdown is noted for review when its text holds an attribute block (`{...}`), an abbreviation
+  (`*[HTML]: ...`) or a reference definition with a space before its colon or on a line a lone carriage return
+  starts, and a pattern that fails reads as markup.
+- The initial Dashboard file refuses a setting whose text is not UTF-8. A review note and the upload markers of a
+  text with such a byte still show their words.
+- A block refused because its settings hold a secret is named by its kind on the apply and export pages, in
+  `cli/applyinitial.php` and in the task's log, never by its own title, which may be the secret.
+
 ## [2026121302] - 2026-12-13 (fork 1.0.1+uai.14)
 
 ### Security

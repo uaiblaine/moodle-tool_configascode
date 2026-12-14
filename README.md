@@ -365,8 +365,8 @@ $initialdenylist[] = 'mod_lti';
   plugin row **Initial**. Write the allowlist by hand: the export does not carry it into the new file, and lists
   its lines among those to copy before deploying.
 - A setting's line that reads or changes either list (`array_push($initialdenylist, ...)`), calls a function other
-  than a few that only read (`getenv()`, `intval()`, `trim()` and the like) or a method, makes an object, throws,
-  or runs a shell command is a line the plugin cannot judge: the initial run refuses the file and the lists are not
+  than a few that only read (`getenv()`, `intval()`, `trim()` and the like) or a method, makes or clones an object,
+  takes a reference, reads `$GLOBALS`, prints, throws, or runs a shell command is a line the plugin cannot judge: the initial run refuses the file and the lists are not
   read.
 - `$initialallowlist` and `$initialdenylist` are plain variables: when core includes the file through
   `local/defaults.php` they change nothing. The plugin reads them as text, never running the file. A list
@@ -411,8 +411,8 @@ $dashboard['__courses'] = [];
   `block` (the block's name without `block_`), and optionally `visible` (`false` hides it) and `config` (its
   settings: text, numbers, `true`, `false`, `null`, the `FORMAT_` constants and arrays two levels deep).
 - The plugin reads the file as text, never running it. Anything else in it (another key, a page or region written
-  twice, a function call, a text holding `@@PLUGINFILE@@`, a file over 1 MB) makes the whole file unreadable: no
-  page is written and the run names the line.
+  twice, a function call, a text holding `@@PLUGINFILE@@` or a byte that is not UTF-8, a file over 1 MB) makes the
+  whole file unreadable: no page is written and the run names the line.
 - A block this site cannot add is skipped and listed: not installed, disabled, not allowed on the Dashboard, a
   second one of a kind that allows one per page, or settings its own code saves (only the Text block and blocks
   that keep core's way of saving settings take `config`). So is a block whose settings hold a secret (the rule of

@@ -141,4 +141,12 @@ final class dashboard_markers_test extends advanced_testcase {
         $this->assertSame(['[Image to upload: abc.png]'], $found);
         $this->assertSame(['[File to upload: a b.png]'], dashboard_markers::find('<p>[File to upload: a b.png]</p>'));
     }
+
+    /**
+     * A text holding a byte that is no UTF-8 still gives its markers; the control is the same text without the byte.
+     */
+    public function test_markers_are_found_in_a_text_that_is_not_utf8(): void {
+        $this->assertSame(['[Image to upload: a.png]'], dashboard_markers::find('<p>[Image to upload: a.png]</p>'));
+        $this->assertSame(['[Image to upload: a.png]'], dashboard_markers::find('<p>' . chr(255) . '[Image to upload: a.png]</p>'));
+    }
 }

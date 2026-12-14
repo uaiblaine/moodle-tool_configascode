@@ -565,14 +565,16 @@ final class initial_dashboard {
     }
 
     /**
-     * A block's name for people: its title setting when it has one, else the name of its kind.
+     * A block's name for people: its title setting when it has one and the block holds no secret, else the name of its
+     * kind.
      *
      * @param string $name The block's name.
      * @param ?array $config Its settings.
      * @return string Plain text as stored; escape it where it is printed.
      */
     private static function title(string $name, ?array $config): string {
-        $title = $config['title'] ?? null;
+        // A block holding a secret is refused for it, and its own title may be the secret: its type names it.
+        $title = ($config === null || self::holds_secret($config)) ? null : ($config['title'] ?? null);
         if (is_string($title) && trim($title) !== '') {
             return $title;
         }
@@ -1016,8 +1018,14 @@ final class initial_dashboard {
         if ((string)($config['format'] ?? FORMAT_HTML) === FORMAT_PLAIN) {
             return false;
         }
-        // A Markdown link is inline ("](") or a reference definition on a line of its own ("[1]: url").
-        return str_contains($text, '<') || str_contains($text, '](') || preg_match('/^ {0,3}\[[^\]\n]+\]:/m', $text) === 1;
+        $markdown = (string)($config['format'] ?? FORMAT_HTML) === FORMAT_MARKDOWN;
+        // A Markdown link is inline ("](") or a reference definition on a line of its own ("[1]: url", "[1] : url", as
+        // MarkdownExtra reads it, and an abbreviation "*[HTML]: title"), and MarkdownExtra puts any attribute in braces
+        // ("{onclick=x}") on the element. Markdown ends a line at a lone carriage return too. A pattern that fails
+        // answers markup.
+        $lines = str_replace(["\r\n", "\r"], "\n", $text);
+        return str_contains($text, '<') || str_contains($text, '](') || ($markdown && str_contains($text, '{'))
+            || preg_match('/^ {0,3}\*?\[.+\] ?:/m', $lines) !== 0;
     }
 
     /**
