@@ -783,6 +783,7 @@ final class initial_apply_test extends advanced_testcase {
             'a clone' => ['clone $CFG'],
             'a print' => ["print 'x'"],
             'the globals' => ["\$GLOBALS['initialdenylist']"],
+            'a count written by reference' => ["str_replace('a', 'b', 'c', \$CFG)"],
         ];
     }
 
