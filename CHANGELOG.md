@@ -3,6 +3,13 @@
 All notable changes to this fork are documented in this file. Upstream's changes are in
 [martinholden/moodle-tool_configascode](https://github.com/martinholden/moodle-tool_configascode).
 
+## [2026121304] - 2026-12-13 (fork 1.0.1+uai.16)
+
+### Security
+
+- A setting's line in an initial file that calls `str_replace()` makes the initial run refuse the file: its fourth
+  parameter writes a count into the variable passed to it (`$CFG` included), which the reader never follows.
+
 ## [2026121303] - 2026-12-13 (fork 1.0.1+uai.15)
 
 ### Security

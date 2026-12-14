@@ -503,6 +503,28 @@ final class policy_reader_test extends advanced_testcase {
     }
 
     /**
+     * Every function a contained line may call reads its arguments and writes none: a parameter taken by reference
+     * writes the variable passed to it (str_replace()'s count), which the reader never follows. The control is a core
+     * function that does, which the same check finds.
+     */
+    public function test_no_pure_call_writes_an_argument(): void {
+        $writes = fn(string $function): array => array_values(array_map(
+            fn(\ReflectionParameter $parameter): string => $parameter->getName(),
+            array_filter(
+                (new \ReflectionFunction($function))->getParameters(),
+                fn(\ReflectionParameter $parameter): bool => $parameter->isPassedByReference(),
+            ),
+        ));
+        $calls = (new \ReflectionClassConstant(policy_reader::class, 'PURE_CALLS'))->getValue();
+
+        $this->assertNotEmpty($calls);
+        foreach ($calls as $function) {
+            $this->assertSame([], $writes($function), $function);
+        }
+        $this->assertSame(['count'], $writes('str_ireplace'));
+    }
+
+    /**
      * The statements that stop nothing: the guard, a return inside a function or a closure, a braced block and a
      * ternary. In an initial file Moodle's own guard stops nothing either, since core includes the file.
      */

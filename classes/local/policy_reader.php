@@ -93,14 +93,15 @@ class policy_reader {
     ];
 
     /**
-     * The functions an expression may call and still change nothing: each only reads its arguments or the environment.
-     * Any other call (set_config(), define(), file_put_contents(), extract(), which writes the including function's
-     * variables, the lists among them; filter_var(), whose FILTER_CALLBACK calls any function; constant() and defined(),
-     * which autoload the class a name holds) is an effect the reader cannot see, so the list names what is admitted.
+     * The functions an expression may call and still change nothing: each only reads its arguments or the environment,
+     * and none takes a parameter by reference. Any other call (set_config(), define(), file_put_contents(), extract(),
+     * which writes the including function's variables, the lists among them; filter_var(), whose FILTER_CALLBACK calls
+     * any function; constant() and defined(), which autoload the class a name holds; str_replace(), which writes its
+     * count into the variable passed fourth) is an effect the reader cannot see, so the list names what is admitted.
      */
     private const PURE_CALLS = [
         'abs', 'boolval', 'explode', 'floatval', 'getenv', 'implode', 'in_array', 'intval', 'json_decode', 'ltrim', 'max',
-        'min', 'round', 'rtrim', 'sprintf', 'str_replace', 'strtolower', 'strtoupper', 'strval', 'trim',
+        'min', 'round', 'rtrim', 'sprintf', 'strtolower', 'strtoupper', 'strval', 'trim',
     ];
 
     /**
