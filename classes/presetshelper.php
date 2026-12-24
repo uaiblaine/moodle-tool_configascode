@@ -133,7 +133,7 @@ class presetshelper {
      * and minpasswordlength.
      */
     private const SECRET_NAME_PATTERN = '/_pass|pass$|password$|_pw$|pwd|secret|token|api_?key|private_?key'
-        . '|(?:encryption|signing|access|auth)_?key|jwt|salt|hmac|(?:^|_)dsn(?:$|_)|credential|bearer/';
+        . '|(?:encryption|signing|access|auth|licen[cs]e)_?key|jwt|salt|hmac|(?:^|_)dsn(?:$|_)|credential|bearer/';
 
     /** Admin setting classes that hold a secret whatever the setting's name (subclasses included). */
     private const SECRET_SETTING_CLASSES = [\admin_setting_configpasswordunmask::class, \admin_setting_encryptedpassword::class];

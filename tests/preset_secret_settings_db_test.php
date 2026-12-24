@@ -131,4 +131,100 @@ final class preset_secret_settings_db_test extends advanced_testcase {
         $this->assertStringNotContainsString('hunter2', $policy);
         $this->assertStringContainsString("['local_x']['displayname'] = 'x';", $policy);
     }
+
+    /**
+     * Core settings whose name the synchronisation's wider pattern takes for a secret and that hold none, reviewed one by
+     * one, as 'plugin/name'.
+     */
+    private const REVIEWED_NAMES = [
+        'none/forgottenpasswordurl',
+        'none/enableforgotpasswordrecaptcha',
+        'none/loginpasswordtoggle',
+        'none/bigbluebuttonbn_disableprivatechat_default',
+        'none/bigbluebuttonbn_disableprivatechat_editable',
+        'none/passwordpolicy',
+        'none/minpasswordlength',
+        'none/minpassworddigits',
+        'none/minpasswordlower',
+        'none/minpasswordupper',
+        'none/minpasswordnonalphanum',
+        'none/passwordpolicycheckonlogin',
+        'none/passwordreuselimit',
+        'none/passwordchangelogout',
+        'none/groupenrolmentkeypolicy',
+        'auth_db/changepasswordurl',
+        'auth_db/passtype',
+        'auth_ldap/changepasswordurl',
+        'auth_ldap/ldapforcepasswordchange',
+        'auth_ldap/passtype',
+        'auth_ldap/passwordexpire',
+        'auth_ldap/preventpassindb',
+        'auth_shibboleth/changepasswordurl',
+        'cachestore_redis/test_encryption',
+        'enrol_guest/usepasswordpolicy',
+        'enrol_self/groupkey',
+        'enrol_self/usepasswordpolicy',
+        'factor_capability/adminpasses',
+        'quizaccess_seb/quizpasswordrequired',
+        'tool_mobile/qrkeyttl',
+    ];
+
+    /**
+     * Every setting of the admin tree that belongs to core, as [plugin, name] in lower case.
+     *
+     * A plugin core does not ship is left out: its names are its author's, and a site may have any.
+     *
+     * @param array $children Children of an admin category.
+     * @return array
+     */
+    private static function core_settings(array $children): array {
+        $found = [];
+        foreach ($children as $child) {
+            if ($child instanceof \admin_category) {
+                $found = array_merge($found, self::core_settings($child->children));
+            } else if ($child instanceof \admin_settingpage) {
+                foreach ($child->settings as $setting) {
+                    $plugin = strtolower((string)$setting->plugin);
+                    [$type, $name] = \core_component::normalize_component($plugin);
+                    $standard = $type === 'core' ? [$name] : (\core_plugin_manager::standard_plugins_list($type) ?: []);
+                    if ($plugin === '' || in_array($name, $standard, true)) {
+                        $found[] = [$plugin === '' ? 'none' : $plugin, strtolower($setting->name)];
+                    }
+                }
+            }
+        }
+        return $found;
+    }
+
+    /**
+     * No core setting the synchronisation calls a secret by its name passes the converter's narrower rule, except the
+     * reviewed ones: a credential a later version of core adds as plain text fails here until somebody decides on it.
+     */
+    public function test_every_core_name_the_sync_calls_secret_is_refused_or_reviewed(): void {
+        global $CFG;
+        require_once($CFG->libdir . '/adminlib.php');
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $settings = self::core_settings(admin_get_root(true, true)->children);
+        $helper = new presetshelper('unused.xml');
+
+        $passed = [];
+        $refused = [];
+        foreach ($settings as [$plugin, $name]) {
+            if (!policy_sync::is_secret_name($name)) {
+                continue;
+            }
+            if ($helper->classify($plugin, $name, 'abc')['refusal'] === null) {
+                $passed[] = $plugin . '/' . $name;
+            } else {
+                $refused[] = $plugin . '/' . $name;
+            }
+        }
+
+        $this->assertSame([], array_values(array_diff($passed, self::REVIEWED_NAMES)));
+        // The walk reached the tree: known secrets of it are among the refused, a reviewed name among the passed.
+        $this->assertContains('none/smtppass', $refused);
+        $this->assertContains('none/geoipmaxmindlicensekey', $refused);
+        $this->assertContains('none/passwordpolicy', $passed);
+    }
 }
