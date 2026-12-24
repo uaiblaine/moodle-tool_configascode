@@ -3,6 +3,17 @@
 All notable changes to this fork are documented in this file. Upstream's changes are in
 [martinholden/moodle-tool_configascode](https://github.com/martinholden/moodle-tool_configascode).
 
+## [2026122400] - Unreleased (fork 1.0.1+uai.19)
+
+### Security
+
+- A setting whose name holds `licensekey` or `licencekey` (with or without `_`) is a secret for the converter, the export
+  page, the initial files and the reader of the deployed files. Core's MaxMind licence key (`geoipmaxmindlicensekey`), a
+  plain text setting on no list of sensitive ones, was written in clear into the policy. A policy file that already
+  declares such a key still forces it, since `config.php` includes the file; the export page now lists it as refused and a
+  new export of that file leaves it out: move the line to `config.php`, and replace the key when the file went to a
+  repository.
+
 ## [2026121306] - 2026-12-14 (fork 1.0.1+uai.18)
 
 ### Security

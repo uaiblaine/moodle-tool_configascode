@@ -167,6 +167,10 @@ final class preset_rules_db_test extends advanced_testcase {
             'path by name' => [['none', 'pathtophp', 'x'], presetshelper::REFUSAL_PATH, ['none', 'phpversion', 'x']],
             'stored file' => [['mod_x', 'upload', '/a.png'], presetshelper::REFUSAL_STORED_FILE, ['mod_x', 'text', '/a.png']],
             'secret by name' => [['none', 'smtppass', 'x'], presetshelper::REFUSAL_SECRET, ['none', 'smtpuser2', 'x']],
+            'licence key' => [['none', 'geoipmaxmindlicensekey', 'abc'], presetshelper::REFUSAL_SECRET,
+                ['none', 'geoipmaxmindaccid', 'abc']],
+            'licence key, British spelling' => [['mod_x', 'licence_key', 'abc'], presetshelper::REFUSAL_SECRET,
+                ['mod_x', 'licence', 'abc']],
             'secret by class' => [['mod_x', 'key', 'x'], presetshelper::REFUSAL_SECRET, ['mod_x', 'text', 'x']],
             'secret by value' => [
                 ['none', 'supportpage', 'https://u:p@example.com'],

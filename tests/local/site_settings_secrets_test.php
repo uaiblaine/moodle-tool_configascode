@@ -88,4 +88,30 @@ final class site_settings_secrets_test extends advanced_testcase {
         $refusal = presetshelper::refusal_message(presetshelper::REFUSAL_SECRET, 'local_x', 'clientcode');
         $this->assertContains($refusal, $result['messages']);
     }
+
+    /**
+     * The licence key core downloads the MaxMind database with, a plain text setting on no list of sensitive ones, reaches
+     * neither the XML nor the policy nor the initial file of the site's own settings; the account id beside it does.
+     */
+    public function test_site_export_leaves_the_maxmind_licence_key_out(): void {
+        global $CFG;
+        require_once($CFG->libdir . '/adminlib.php');
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        set_config('geoipmaxmindlicensekey', 'Hunter2-maxmind');
+        set_config('geoipmaxmindaccid', '424242');
+
+        [$xml, , $withheld] = policy_export::site_settings_xml();
+        $this->assertStringNotContainsString('Hunter2-maxmind', $xml);
+        $this->assertStringContainsString('424242', $xml);
+        $this->assertContains('none/geoipmaxmindlicensekey', $withheld);
+
+        $result = policy_export::generate_from(policy_export::site_settings_source(), 'stage');
+        $this->assertStringNotContainsString('Hunter2-maxmind', $result['content']);
+        $this->assertStringContainsString('$CFG->geoipmaxmindaccid', $result['content']);
+        $this->assertContains(
+            presetshelper::refusal_message(presetshelper::REFUSAL_SECRET, 'none', 'geoipmaxmindlicensekey'),
+            $result['messages']
+        );
+    }
 }
